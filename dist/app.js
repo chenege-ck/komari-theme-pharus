@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.5.7 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.5.8 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -900,8 +900,8 @@
           if (pts.length) {
             var dots = document.createElement("div");
             dots.className = "ping-dots";
-            // 固定 24 个整点位置（0-23 点），按官方时段名归四类：
-            // 凌晨 1-7 点、上午 7-12 点、下午 12-19 点、晚上 19-24 点。
+            // 固定 24 个整点位置（0-23 点），四组平分 24 小时，每组 6 个点：
+            // 凌晨 0-6 点、上午 6-12 点、下午 12-18 点、晚上 18-24 点。
             // 没数据的小时灰点，有超时红点，正常绿点，四类永远齐全。
             var byHour = {};
             pts.forEach(function (pt) {
@@ -917,7 +917,7 @@
               d.className = "pdot" + (!info ? " nodata" : info.lost > 0 ? " bad" : "");
               d.title = hour + ":00–" + (hour + 1) + ":00" +
                 (!info ? " · 无数据" : info.lost > 0 ? " · 超时 ×" + info.lost : " · 正常");
-              var gname = hour < 7 ? "凌晨" : hour < 12 ? "上午" : hour < 19 ? "下午" : "晚上";
+              var gname = hour < 6 ? "凌晨" : hour < 12 ? "上午" : hour < 18 ? "下午" : "晚上";
               groups[gname].push(d);
             }
             ["凌晨", "上午", "下午", "晚上"].forEach(function (gname) {
