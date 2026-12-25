@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # 一条命令全搞定：面板后端 + 本机节点解锁探测。
+# 先判定 Komari 官方几种安装方式（Docker / 一键脚本 systemd / 手动二进制）
+# 和反向代理（Caddy 宿主机·容器 / Nginx / OpenResty·1Panel·宝塔 / NPM / 无反代），
+# 能自动配的自动配，面板类反代给中文手动步骤，不只针对某一台机器。
 #
 # 在 Komari 面板服务器上 root 跑一次：
 #   bash unlock-all.sh          # 节点名默认「德国」
@@ -19,8 +22,8 @@
 # 别人最多伪造解锁显示，动不了服务器。介意的话改回手动填令牌版。
 set -euo pipefail
 
-NODE="${1:-德国}"
-PANEL_ADDR="${PANEL_ADDR:-tz.393227705.xyz:2096}"
+NODE="${1:-}"
+PANEL_ADDR="${PANEL_ADDR:-}"
 KOMARI_PORT="${KOMARI_PORT:-25774}"
 UPLOAD_PORT="${UPLOAD_PORT:-25775}"
 UNLOCK_DIR="/root/komari/unlock"
@@ -45,16 +48,91 @@ run_heartbeat() {
 
 [[ $EUID -eq 0 ]] || { echo "请用 root 运行" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "需要 python3" >&2; exit 1; }
-# Caddy 两种装法都支持：宿主机命令，或名为 caddy 的 Docker 容器。
-CADDY_MODE=""
-if command -v caddy >/dev/null; then
-  CADDY_MODE="host"
-elif command -v docker >/dev/null && docker ps --format '{{.Names}}' | grep -qx caddy; then
-  CADDY_MODE="docker"
-else
-  echo "找不到 caddy（宿主机命令和名为 caddy 的 Docker 容器都没有）" >&2
-  exit 1
+
+# ===== 安装方式判定（按 Komari 官方几种装法逐个识别，不只针对某一台机器）=====
+# Komari 本体：Docker 容器 / 一键脚本 systemd 服务 / 手动二进制
+# 反向代理：Caddy 宿主机 / Caddy 容器 / Nginx 宿主机 / OpenResty(1Panel·宝塔)
+#           / Nginx Proxy Manager 容器 / 无反代直连端口
+KOMARI_MODE="unknown"
+PROXY_MODE="none"
+CADDY_CONTAINER=""
+DOCKER_PS=""
+if command -v docker >/dev/null 2>&1; then
+  DOCKER_PS="$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null || true)"
 fi
+if echo "$DOCKER_PS" | grep -Eq '(^| )komari( |$)|komari-monitor/komari[: ]'; then
+  KOMARI_MODE="docker"
+elif command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files komari.service >/dev/null 2>&1 \
+     && systemctl list-unit-files komari.service 2>/dev/null | grep -q '^komari\.service'; then
+  KOMARI_MODE="systemd"
+elif [[ -x /opt/komari/komari ]]; then
+  KOMARI_MODE="binary"
+elif command -v ss >/dev/null 2>&1 && ss -tln 2>/dev/null | grep -q ":$KOMARI_PORT "; then
+  KOMARI_MODE="port"
+fi
+
+if command -v caddy >/dev/null 2>&1; then
+  PROXY_MODE="caddy-host"
+elif echo "$DOCKER_PS" | grep -Eqi '(^| )caddy( |$)|(^| )caddy:'; then
+  PROXY_MODE="caddy-docker"
+  CADDY_CONTAINER="$(echo "$DOCKER_PS" | grep -Ei '(^| )caddy( |$)|(^| )caddy:' | head -1 | awk '{print $1}')"
+elif echo "$DOCKER_PS" | grep -qi 'nginx-proxy-manager'; then
+  PROXY_MODE="npm-docker"
+elif command -v openresty >/dev/null 2>&1 || [[ -d /opt/1panel ]] || echo "$DOCKER_PS" | grep -qi openresty; then
+  PROXY_MODE="openresty"
+elif command -v nginx >/dev/null 2>&1; then
+  PROXY_MODE="nginx-host"
+fi
+
+# 面板地址判定：环境变量 > Caddyfile 站点 > Nginx server_name > 本机端口
+find_caddyfile() {
+  local f
+  for f in /etc/caddy/Caddyfile /usr/local/etc/caddy/Caddyfile /root/caddy/Caddyfile; do
+    [[ -f "$f" ]] && { echo "$f"; return; }
+  done
+  if [[ "$PROXY_MODE" == "caddy-docker" && -n "$CADDY_CONTAINER" ]]; then
+    docker inspect "$CADDY_CONTAINER" --format '{{json .Mounts}}' 2>/dev/null | python3 -c '
+import json, sys
+try:
+    for m in json.load(sys.stdin):
+        if m.get("Destination") == "/etc/caddy/Caddyfile":
+            print(m.get("Source", ""))
+            break
+except Exception:
+    pass
+'
+  fi
+}
+CADDYFILE="$(find_caddyfile)"
+if [[ -z "$PANEL_ADDR" && -n "$CADDYFILE" && -f "$CADDYFILE" ]]; then
+  PANEL_ADDR="$(grep -E '^[A-Za-z0-9*][^#]*\{' "$CADDYFILE" | head -1 | sed -E 's/[[:space:]]*\{.*$//; s/[[:space:]]+$//')"
+fi
+if [[ -z "$PANEL_ADDR" && "$PROXY_MODE" == "nginx-host" ]]; then
+  PANEL_ADDR="$(grep -Rhs -E 'server_name[[:space:]]+[^;]+;' /etc/nginx/conf.d /etc/nginx/sites-enabled 2>/dev/null | head -1 | sed -E 's/.*server_name[[:space:]]+//; s/;.*//; s/[[:space:]]+$//')"
+fi
+
+# 节点名判定：参数 > 本机 Komari API 第一个节点 > 默认「德国」
+if [[ -z "$NODE" ]]; then
+  NODE="$(curl -fsS --max-time 5 "http://127.0.0.1:$KOMARI_PORT/api/nodes" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    nodes = d.get("data") or []
+    print(nodes[0].get("name", "") if nodes else "")
+except Exception:
+    print("")
+' 2>/dev/null || true)"
+fi
+[[ -n "$NODE" ]] || NODE="德国"
+
+echo "判定结果：Komari 安装方式=$KOMARI_MODE，反向代理=$PROXY_MODE，面板地址=${PANEL_ADDR:-未识别}，本机节点=$NODE"
+case "$KOMARI_MODE" in
+  docker)  echo "  （Docker 容器版 Komari）" ;;
+  systemd) echo "  （官方一键脚本 systemd 版，/opt/komari）" ;;
+  binary)  echo "  （手动二进制版，/opt/komari/komari）" ;;
+  port)    echo "  （只检测到 $KOMARI_PORT 端口在监听）" ;;
+  *)       echo "  警告：没检测到 Komari 本体，继续安装后端；请确认这台是面板服务器" ;;
+esac
 
 echo "开始安装解锁后端并探测本机节点「$NODE」，预计总时长约 1-3 分钟"
 echo "（主要花在最后的解锁探测，缺依赖时装包会再多几十秒）"
@@ -223,13 +301,20 @@ ReadWritePaths=$UNLOCK_DIR
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl daemon-reload
-systemctl enable --now komari-unlock-upload
-sleep 1
-systemctl is-active --quiet komari-unlock-upload || {
-  echo "接收服务没起来，看日志: journalctl -u komari-unlock-upload -n 20" >&2
-  exit 1
-}
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  systemctl daemon-reload
+  systemctl enable --now komari-unlock-upload
+  sleep 1
+  systemctl is-active --quiet komari-unlock-upload || {
+    echo "接收服务没起来，看日志: journalctl -u komari-unlock-upload -n 20" >&2
+    exit 1
+  }
+else
+  echo "没有 systemd，接收服务用 nohup 后台运行（重启后需手动再跑本脚本）"
+  pkill -f komari-unlock-upload 2>/dev/null || true
+  UNLOCK_PORT="$UPLOAD_PORT" nohup python3 /usr/local/bin/komari-unlock-upload >/var/log/komari-unlock-upload.log 2>&1 &
+  sleep 1
+fi
 echo "接收服务运行中"
 
 # 节点脚本放进 /unlock/ 供以后下载，令牌预先写进去，不用抄。
@@ -355,73 +440,143 @@ jq -r '
 echo "刷新面板，$NODE 卡片里会出现「流媒体与 AI 解锁」。"
 EOF_UNLOCK_SH
 sed -i "s/__UNLOCK_TOKEN__/$TOKEN/" "$UNLOCK_DIR/unlock.sh"
+if [[ -n "$PANEL_ADDR" ]]; then
+  sed -i "s|https://tz.393227705.xyz:2096|https://$PANEL_ADDR|" "$UNLOCK_DIR/unlock.sh"
+fi
 chmod 644 "$UNLOCK_DIR/unlock.sh"
 
-step "第 3 步/共 4 步" "配置 Caddy 转发"
-CADDYFILE=""
-for f in /etc/caddy/Caddyfile /usr/local/etc/caddy/Caddyfile /root/caddy/Caddyfile; do
-  [[ -f "$f" ]] && CADDYFILE="$f" && break
-done
-if [[ -z "$CADDYFILE" && "$CADDY_MODE" == "docker" ]]; then
-  # 从容器挂载里找宿主机上的 Caddyfile 路径
-  CADDYFILE="$(docker inspect caddy --format '{{json .Mounts}}' | python3 -c '
-import json, sys
-for m in json.load(sys.stdin):
-    if m.get("Destination") == "/etc/caddy/Caddyfile":
-        print(m.get("Source", ""))
-        break
-')"
-fi
-[[ -n "$CADDYFILE" && -f "$CADDYFILE" ]] || { echo "找不到 Caddyfile" >&2; exit 1; }
-echo "Caddy 模式：$CADDY_MODE，配置文件：$CADDYFILE"
-caddy_validate() {
-  if [[ "$CADDY_MODE" == "docker" ]]; then
-    docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1
-  else
-    caddy validate --config "$CADDYFILE" >/dev/null 2>&1
-  fi
+step "第 3 步/共 4 步" "配置反向代理（$PROXY_MODE）"
+manual_proxy_hint() {
+  echo "这种反代本脚本不自动改配置，请手动加两条转发（加完刷新面板即可）："
+  echo "  Nginx / OpenResty / 1Panel / 宝塔，在面板站点的反代配置里加："
+  echo "    location /unlock/ { proxy_pass http://127.0.0.1:$UPLOAD_PORT; }"
+  echo "    location /unlock-upload { proxy_pass http://127.0.0.1:$UPLOAD_PORT; }"
+  echo "  Caddy，在面板站点块里加："
+  echo "    handle /unlock/* { reverse_proxy 127.0.0.1:$UPLOAD_PORT }"
+  echo "    handle /unlock-upload { reverse_proxy 127.0.0.1:$UPLOAD_PORT }"
+  echo "  Nginx Proxy Manager：在该 Proxy Host 的 Custom locations 里加"
+  echo "    /unlock/ 和 /unlock-upload，都转发到 127.0.0.1:$UPLOAD_PORT"
+  echo "  没有反代、直连 $KOMARI_PORT 端口访问面板的：主题同源拉不到解锁数据，"
+  echo "    请先给面板加一个反代域名，再按上面加转发。"
 }
-caddy_reload() {
-  if [[ "$CADDY_MODE" == "docker" ]]; then
-    docker exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null || docker restart caddy >/dev/null
+configure_caddy() {
+  [[ -n "$CADDYFILE" && -f "$CADDYFILE" ]] || { echo "找不到 Caddyfile"; manual_proxy_hint; return; }
+  echo "Caddy 配置文件：$CADDYFILE"
+  if grep -q "/unlock" "$CADDYFILE"; then
+    echo "Caddy 已经有 /unlock 配置，跳过"
+    return
+  fi
+  local backup="$CADDYFILE.bak-$(date +%Y%m%d-%H%M%S)"
+  cp "$CADDYFILE" "$backup"
+  echo "已备份: $backup"
+  # 单站点整文件重写；多站点只往面板站点块里插入 handle，不动其他站点。
+  python3 - "$CADDYFILE" "$PANEL_ADDR" "$KOMARI_PORT" "$UPLOAD_PORT" <<'PYEOF'
+import re, sys
+path, addr, komari_port, upload_port = sys.argv[1:5]
+text = open(path).read()
+handles = (
+    "    handle /unlock/* {\n"
+    f"        reverse_proxy 127.0.0.1:{upload_port}\n"
+    "    }\n"
+    "    handle /unlock-upload {\n"
+    f"        reverse_proxy 127.0.0.1:{upload_port}\n"
+    "    }\n"
+)
+sites = re.findall(r"(?m)^[A-Za-z0-9*][^#\n]*\{", text)
+if len(sites) == 1 and addr and addr in text:
+    open(path, "w").write(
+        f"{addr} {{\n{handles}"
+        f"    handle {{\n        reverse_proxy 127.0.0.1:{komari_port}\n    }}\n}}\n"
+    )
+elif addr and addr in text:
+    # 找到面板站点块的开括号行，在其后插入
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if addr in line and "{" in line and not line.lstrip().startswith("#"):
+            lines.insert(i + 1, handles)
+            break
+    text = "".join(lines)
+    # 站点里原有的裸 reverse_proxy 包进 handle，避免和新 handle 抢顺序
+    bare = f"    reverse_proxy 127.0.0.1:{komari_port}\n"
+    if bare in text:
+        text = text.replace(
+            bare,
+            f"    handle {{\n        reverse_proxy 127.0.0.1:{komari_port}\n    }}\n",
+            1,
+        )
+    open(path, "w").write(text)
+else:
+    sys.exit(2)
+PYEOF
+  if [[ $? -ne 0 ]]; then
+    echo "Caddyfile 结构没识别出来，已还原备份，不自动改。"
+    cp "$backup" "$CADDYFILE"
+    manual_proxy_hint
+    return
+  fi
+  local ok=0
+  if [[ "$PROXY_MODE" == "caddy-docker" ]]; then
+    docker exec "$CADDY_CONTAINER" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && ok=1
+  else
+    caddy validate --config "$CADDYFILE" >/dev/null 2>&1 && ok=1
+  fi
+  if [[ $ok -ne 1 ]]; then
+    echo "新 Caddy 配置校验失败，已还原备份"
+    cp "$backup" "$CADDYFILE"
+    manual_proxy_hint
+    return
+  fi
+  if [[ "$PROXY_MODE" == "caddy-docker" ]]; then
+    docker exec "$CADDY_CONTAINER" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null || docker restart "$CADDY_CONTAINER" >/dev/null
   else
     systemctl reload caddy 2>/dev/null || systemctl restart caddy
   fi
-}
-if grep -q "/unlock" "$CADDYFILE"; then
-  echo "Caddy 已经有 /unlock 配置，跳过"
-else
-  SITES="$(grep -E '^[A-Za-z0-9*].*\{' "$CADDYFILE" | grep -v '^[[:space:]]*#' || true)"
-  if [[ "$(echo "$SITES" | grep -c .)" -ne 1 ]] || ! echo "$SITES" | grep -qF "$PANEL_ADDR"; then
-    echo "Caddyfile 不是预期的单站点配置，为安全起见不自动改。当前内容：" >&2
-    cat "$CADDYFILE" >&2
-    exit 1
-  fi
-  BACKUP="$CADDYFILE.bak-$(date +%Y%m%d-%H%M%S)"
-  cp "$CADDYFILE" "$BACKUP"
-  echo "已备份: $BACKUP"
-  cat >"$CADDYFILE" <<EOF
-$PANEL_ADDR {
-    handle /unlock/* {
-        reverse_proxy 127.0.0.1:$UPLOAD_PORT
-    }
-    handle /unlock-upload {
-        reverse_proxy 127.0.0.1:$UPLOAD_PORT
-    }
-    handle {
-        reverse_proxy 127.0.0.1:$KOMARI_PORT
-    }
-}
-EOF
-  if ! caddy_validate; then
-    echo "新 Caddy 配置校验失败，已还原备份" >&2
-    cp "$BACKUP" "$CADDYFILE"
-    exit 1
-  fi
-  caddy_reload
   sleep 1
   echo "Caddy 已更新"
-fi
+}
+configure_nginx() {
+  local conf=""
+  conf="$(grep -Rls -E "proxy_pass[[:space:]]+http://(127\.0\.0\.1|localhost):$KOMARI_PORT" /etc/nginx/conf.d /etc/nginx/sites-enabled 2>/dev/null | head -1 || true)"
+  if [[ -z "$conf" ]]; then
+    echo "Nginx 配置里没找到转发到 $KOMARI_PORT 的站点，不自动改。"
+    manual_proxy_hint
+    return
+  fi
+  echo "Nginx 配置文件：$conf"
+  if grep -q "/unlock" "$conf"; then
+    echo "Nginx 已经有 /unlock 配置，跳过"
+    return
+  fi
+  local backup="$conf.bak-$(date +%Y%m%d-%H%M%S)"
+  cp "$conf" "$backup"
+  echo "已备份: $backup"
+  python3 - "$conf" "$UPLOAD_PORT" <<'PYEOF'
+import sys
+path, upload_port = sys.argv[1:3]
+text = open(path).read()
+loc = (
+    f"    location /unlock/ {{ proxy_pass http://127.0.0.1:{upload_port}; }}\n"
+    f"    location /unlock-upload {{ proxy_pass http://127.0.0.1:{upload_port}; }}\n"
+)
+idx = text.find("location /")
+if idx == -1:
+    sys.exit(2)
+open(path, "w").write(text[:idx] + loc + text[idx:])
+PYEOF
+  if [[ $? -ne 0 ]] || ! nginx -t >/dev/null 2>&1; then
+    echo "Nginx 配置校验失败，已还原备份"
+    cp "$backup" "$conf"
+    manual_proxy_hint
+    return
+  fi
+  systemctl reload nginx 2>/dev/null || nginx -s reload
+  echo "Nginx 已更新"
+}
+case "$PROXY_MODE" in
+  caddy-host|caddy-docker) configure_caddy ;;
+  nginx-host) configure_nginx ;;
+  *) manual_proxy_hint ;;
+esac
 
 step "第 4 步/共 4 步" "探测本机解锁（节点：$NODE，这步最久，约 1-3 分钟）"
 # 本机就是面板服务器，结果直接写文件，不走上传。
@@ -482,8 +637,13 @@ jq -r '
   | "  \(.key): \(.value.status)\(if .value.region then " (\(.value.region))" else "" end)"
 ' "$UNLOCK_DIR/$NODE.json"
 echo
-PANEL_URL="https://$PANEL_ADDR"
-echo "自检：面板 $(curl -sk -o /dev/null -w '%{http_code}' "$PANEL_URL/")，解锁数据 $(curl -sk -o /dev/null -w '%{http_code}' "$PANEL_URL/unlock/$NODE.json")（都应为 200）"
+if [[ -n "$PANEL_ADDR" ]]; then
+  PANEL_URL="https://$PANEL_ADDR"
+  echo "自检：面板 $(curl -sk -o /dev/null -w '%{http_code}' "$PANEL_URL/")，解锁数据 $(curl -sk -o /dev/null -w '%{http_code}' "$PANEL_URL/unlock/$NODE.json")（都应为 200）"
+else
+  PANEL_URL="https://你的面板域名"
+  echo "自检：本机接收服务解锁数据 $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$UPLOAD_PORT/unlock/$NODE.json")（应为 200）；面板地址未识别，请按上面提示手动加反代转发"
+fi
 echo "刷新面板，$NODE 卡片里就有「流媒体与 AI 解锁」了（节点还没加的话，加好且名字叫 $NODE 就会显示）。"
 echo "以后加新节点，在那台机器上只跑一条（不用令牌）："
 echo "curl -fsSL $PANEL_URL/unlock/unlock.sh | sudo bash -s -- 节点名"
