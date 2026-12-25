@@ -5,6 +5,6 @@ cd "$(dirname "$0")/.."
 VERSION=$(python3 -c "import json; print(json.load(open('komari-theme.json'))['version'])")
 OUT="komari-theme-pharus-v${VERSION}.zip"
 rm -f "$OUT"
-zip -r "$OUT" komari-theme.json dist/ -x '*/.DS_Store' >/dev/null
+zip -r "$OUT" komari-theme.json preview.png dist/ -x '*/.DS_Store' >/dev/null
 unzip -l "$OUT"
 echo "built: $OUT"
