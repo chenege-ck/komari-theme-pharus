@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.5.8 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.5.9 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -439,6 +439,32 @@
     return '<div class="unlock-group"><div class="unlock-group-name">' + esc(title) +
       '</div><div class="unlock-chips">' + chips + "</div></div>";
   }
+  // IP属性（ip-quality 报告同款徽章）：原生IP/广播IP + 归属类型。
+  function ipAttrHTML(uData) {
+    if (!uData || (uData.isNative == null && !uData.ownership)) return "";
+    var chips = "";
+    if (uData.isNative != null) {
+      chips += uData.isNative
+        ? '<span class="uchip ok"><span class="u-name">原生IP</span></span>'
+        : '<span class="uchip no"><span class="u-name">广播IP</span></span>';
+    }
+    var own = {
+      dual_isp: ["ok", "双ISP家宽"],
+      isp: ["ok", "家宽ISP"],
+      single_isp_hosting: ["part", "单ISP托管"],
+      hosting: ["no", "机房/云托管"]
+    }[uData.ownership];
+    if (own) {
+      chips += '<span class="uchip ' + own[0] + '"><span class="u-name">' + own[1] + "</span></span>";
+    } else if (uData.ownership) {
+      chips += '<span class="uchip unknown"><span class="u-name">' + esc(uData.ownership) + "</span></span>";
+    }
+    if (uData.countryCode) {
+      chips += '<span class="uchip"><span class="u-name">' + esc(uData.countryCode) + "</span></span>";
+    }
+    return '<div class="unlock-group"><div class="unlock-group-name">IP属性</div>' +
+      '<div class="unlock-chips">' + chips + "</div></div>";
+  }
   var unlockBackend = null; // null 未知 / "checking" / true 已装后端 / false 未装
   function probeUnlockBackend() {
     if (unlockBackend !== null) return;
@@ -824,7 +850,7 @@
       if (uSig !== unlockSig[node.uuid]) {
         unlockSig[node.uuid] = uSig;
         var u = uData.unlock;
-        var html = unlockGroupHTML("流媒体", u.global) + unlockGroupHTML("AI", u.ai);
+        var html = ipAttrHTML(uData) + unlockGroupHTML("流媒体", u.global) + unlockGroupHTML("AI", u.ai);
         if (u.regional) {
           html += unlockGroupHTML("地区流媒体" + (u.regionalSuite ? "（" + String(u.regionalSuite).toUpperCase() + "）" : ""), u.regional);
         }
