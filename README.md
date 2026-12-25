@@ -267,3 +267,7 @@ MIT。视觉风格参考 Pharus 默认主题（MIT，pharus-monitor/pharus），
 脚本进度显示：`unlock-all.sh` 和 `unlock.sh` 全程中文报进度，
 开头说明预计总时长（约 1-3 分钟），每步显示已用时，
 探测等长步骤每 5 秒报一次进行中，结尾报总用时。
+
+Caddy 兼容：`unlock-all.sh` 自动识别宿主机 Caddy 和名为 `caddy`
+的 Docker 容器（配置文件从挂载里找，校验/重载走 `docker exec`）。
+解锁文件由接收服务直接发，Caddy 只转发，不用挂静态目录。
