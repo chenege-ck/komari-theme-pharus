@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.5.3 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.5.4 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -439,13 +439,29 @@
     return '<div class="unlock-group"><div class="unlock-group-name">' + esc(title) +
       '</div><div class="unlock-chips">' + chips + "</div></div>";
   }
+  var unlockBackend = null; // null 未知 / "checking" / true 已装后端 / false 未装
+  function probeUnlockBackend() {
+    if (unlockBackend !== null) return;
+    unlockBackend = "checking";
+    fetch("/unlock/unlock.sh")
+      .then(function (r) { return r.text(); })
+      .then(function (t) { unlockBackend = t.indexOf("#!") === 0; render(); })
+      .catch(function () { unlockBackend = false; render(); });
+  }
   function unlockCmd(node) {
     var name = String(node.name || "").replace(/(["$`\\])/g, "\\$1");
+    if (unlockBackend === false) {
+      // 后端还没装：卡片直接给从仓库装后端+探测的一条命令，复制到面板服务器跑一次。
+      return "curl -fsSL https://raw.githubusercontent.com/chenege-ck/komari-theme-pharus/main/scripts/unlock-all.sh -o unlock-all.sh && bash unlock-all.sh \"" + name + "\"";
+    }
     return "curl -fsSL " + location.origin + "/unlock/unlock.sh | sudo bash -s -- \"" + name + "\"";
   }
   // 还没探测过的节点：解锁栏直接给出安装命令，复制到那台服务器跑一次就行。
   function unlockInstallHTML(node) {
-    return '<p class="hint unlock-hint">还没探测。在这台服务器上跑这一条，解锁状态就会出现（面板需先装好解锁后端）：</p>' +
+    var hint = unlockBackend === false
+      ? "还没装解锁后端。在面板服务器上跑这一条，装好并探测一次，解锁状态就会出现："
+      : "还没探测。在这台服务器上跑这一条，解锁状态就会出现：";
+    return '<p class="hint unlock-hint">' + hint + '</p>' +
       '<div class="unlock-cmd"><code>' + esc(unlockCmd(node)) + '</code>' +
       '<button type="button" class="unlock-copy" data-copy="' + esc(unlockCmd(node)) + '">复制</button></div>';
   }
@@ -473,9 +489,11 @@
   }
   function fetchUnlock(node) {
     if (!node || !node.name) return;
+    probeUnlockBackend();
     var cur = unlockData[node.uuid];
     if (cur && !cur.__none) return; // 已有数据或正在拉
     if (cur && cur.__none && Date.now() - cur.at < 60000) return; // 没数据时每分钟重试一次，跑完命令不用刷新页面
+    if (unlockBackend === false) unlockBackend = null; // 后端可能刚装好，重新确认，卡片命令随之切换
     unlockData[node.uuid] = { __loading: true };
     fetch("/unlock/" + encodeURIComponent(node.name) + ".json", { headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
