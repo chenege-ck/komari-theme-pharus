@@ -437,6 +437,11 @@ jq -r '
   | to_entries[]
   | "  \(.key): \(.value.status)\(if .value.region then " (\(.value.region))" else "" end)"
 ' "$TMP/unlock.json"
+# 自动清理：以文件方式运行时删掉自己；管道运行本来就不留文件。
+# 面板上供下载的那份（/root/komari/unlock/unlock.sh）不删。
+if [[ -f "$0" && "$0" == *unlock.sh && "$0" != /root/komari/unlock/* ]]; then
+  rm -f -- "$0" && echo "已自动删除探测脚本 $0"
+fi
 echo "刷新面板，$NODE 卡片里会出现「流媒体与 AI 解锁」。"
 EOF_UNLOCK_SH
 sed -i "s/__UNLOCK_TOKEN__/$TOKEN/" "$UNLOCK_DIR/unlock.sh"
@@ -645,5 +650,10 @@ else
   echo "自检：本机接收服务解锁数据 $(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$UPLOAD_PORT/unlock/$NODE.json")（应为 200）；面板地址未识别，请按上面提示手动加反代转发"
 fi
 echo "刷新面板，$NODE 卡片里就有「流媒体与 AI 解锁」了（节点还没加的话，加好且名字叫 $NODE 就会显示）。"
+# 自动清理：删掉下载下来的安装脚本本身，不留残留。
+# 刷新/重装时卡片命令会重新下载，所以删掉不影响再次安装。
+if [[ -f "$0" && "$0" == *unlock-all.sh ]]; then
+  rm -f -- "$0" && echo "已自动删除安装脚本 $0（刷新重装会重新下载）"
+fi
 echo "以后加新节点，在那台机器上只跑一条（不用令牌）："
 echo "curl -fsSL $PANEL_URL/unlock/unlock.sh | sudo bash -s -- 节点名"

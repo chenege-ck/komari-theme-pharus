@@ -116,4 +116,9 @@ jq -r '
   | to_entries[]
   | "  \(.key): \(.value.status)\(if .value.region then " (\(.value.region))" else "" end)"
 ' "$TMP/unlock.json"
+# 自动清理：以文件方式运行时删掉自己；管道运行本来就不留文件。
+# 面板上供下载的那份（/root/komari/unlock/unlock.sh）不删。
+if [[ -f "$0" && "$0" == *unlock.sh && "$0" != /root/komari/unlock/* ]]; then
+  rm -f -- "$0" && echo "已自动删除探测脚本 $0"
+fi
 echo "刷新面板，$NODE 卡片里会出现「流媒体与 AI 解锁」。"
