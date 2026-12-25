@@ -256,3 +256,10 @@ MIT。视觉风格参考 Pharus 默认主题（MIT，pharus-monitor/pharus），
   `curl -fsSL .../unlock/unlock.sh | sudo bash -s -- "节点名"`：
   原来的 `sudo bash <(curl ...)` 会被 sudo 关文件描述符坑到，
   报 `/dev/fd/63: No such file or directory`。脚本里打印的命令同步改。
+
+## v0.5.4 改了什么（卡片命令自动同步）
+
+- 主题自己检测解锁后端装没装：没装时，卡片命令自动变成
+  从本仓库拉 `unlock-all.sh` 装后端+探测的一条；
+  装好后自动变回节点探测命令。复制卡片命令就能跑，
+  不用再记先装后端这一步。
