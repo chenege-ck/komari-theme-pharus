@@ -1,5 +1,9 @@
 # komari-theme-pharus
 
+## 📣 Telegram：[https://t.me/c85284809537](https://t.me/c85284809537)
+
+[![Telegram](https://img.shields.io/badge/Telegram-%40c85284809537-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/c85284809537)
+
 ![主题预览](preview.png)
 
 **下载：[komari-theme-pharus-v0.4.11.zip](https://github.com/chenege-ck/komari-theme-pharus/releases/download/v0.4.11/komari-theme-pharus-v0.4.11.zip)**（最新版在右侧 Releases 里）
