@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.4.11 — light + Chinese, no stats bar, no streaming,
+/* Pharus style for Komari v0.5.3 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -60,7 +60,15 @@
    一次超时就红，均匀采样漏掉的大部分超时现在都看得见。v0.4.11：圆点从
    30 个改成 24 个，一点约一小时，按住圆点显示这段的时间范围和超时次数。
    节点信息只剩进程数 / TCP / UDP（v0.4.8）：CPU 型号、内核、架构三项
-   用户让隐藏；在线时长改成中文天格式（3天9小时、9小时30分这种）。 */
+   用户让隐藏；在线时长改成中文天格式（3天9小时、9小时30分这种）。
+   流媒体与 AI 解锁（v0.5.0）：主题是前端，跑不了探测脚本，所以解锁数据
+   由节点安装时用 ip-quality 脚本（github.com/Stance-git/ip-quality）
+   探测一次，scripts/unlock.sh 把结果 JSON 传到面板服务器，存在
+   /unlock/<节点名>.json（同源，Caddy 静态文件），主题拉取显示小标签；
+   不定时重复探测，解锁变了就重跑 unlock.sh 更新。存的 JSON 只有探测
+   时间和解锁结果，不含节点 IP。v0.5.1：解锁栏移到延迟检测下面；
+   还没探测的节点直接在栏里给出安装命令（节点名已填好，带复制按钮），
+   跑完命令后主题每分钟重试拉取，标签自动出现，不用刷新页面。 */
 (function () {
   "use strict";
   var grid = document.getElementById("grid");
@@ -94,6 +102,8 @@
   var cards = {};         // uuid -> card element, created once
   var layoutKey = "";     // node order + grouping; rebuild only when it changes
   var pingSig = {};       // uuid -> last rendered ping signature
+  var unlockData = {};    // uuid -> unlock JSON (fetched once) or null (none)
+  var unlockSig = {};     // uuid -> last rendered unlock signature
 
   // ---- appearance: default follows system (light on the user's phone) ----
   var appearance = localStorage.getItem("appearance") || "system";
@@ -381,6 +391,99 @@
         }).catch(function () { schedulePingRetry(); /* retry in 10s, don't wait 5 min */ });
       }));
     }).then(function () { pingLoaded = true; render(); }).catch(function () { schedulePingRetry(); /* ping unavailable: retry in 10s */ });
+  }
+
+  // ---- 流媒体与 AI 解锁 ----
+  // 数据在节点安装时探测一次（scripts/unlock.sh 跑 ip-quality 脚本），
+  // 结果 JSON 存在面板服务器 /unlock/<节点名>.json，主题同源拉取显示。
+  // 每个节点只拉一次；没有文件（404）就不显示这一节。
+  var UNLOCK_NAMES = {
+    TikTok: "TikTok", DisneyPlus: "Disney+", Netflix: "Netflix",
+    YouTube: "YouTube Premium", AmazonPrimeVideo: "Prime Video",
+    Spotify: "Spotify", Reddit: "Reddit",
+    ChatGPT: "ChatGPT", Claude: "Claude", Gemini: "Gemini",
+    Grok: "Grok", MetaAI: "Meta AI"
+  };
+  // ip.sh 的 status 代码 -> [样式, 显示文字]。yes = 解锁，org = Netflix
+  // 仅自制，noprem = YouTube 无 Premium，cn = 送中，idc = 机房 IP 被识别
+  // 受限，bad = 探测失败（网络问题，不代表不解锁）。
+  function unlockStatus(st, region) {
+    switch (st) {
+      case "yes": case "pass": return ["ok", "✓" + (region ? " " + region : "")];
+      case "org": return ["part", "仅自制" + (region ? " " + region : "")];
+      case "noprem": return ["part", "无Premium"];
+      case "limited": return ["part", "受限"];
+      case "pending": return ["part", "待定" + (region ? " " + region : "")];
+      case "captcha": return ["part", "验证码"];
+      case "web": return ["part", "仅网页"];
+      case "app": return ["part", "仅App"];
+      case "cn": return ["no", "送中"];
+      case "idc": return ["no", "机房受限"];
+      case "no": return ["no", "✗"];
+      case "bad": return ["unknown", "探测失败"];
+      default: return ["unknown", st || "未知"];
+    }
+  }
+  function unlockGroupHTML(title, group) {
+    if (!group || typeof group !== "object") return "";
+    var names = Object.keys(group);
+    if (!names.length) return "";
+    var chips = names.map(function (name) {
+      var s = group[name] || {};
+      var r = unlockStatus(s.status, s.region);
+      var label = UNLOCK_NAMES[name] || name;
+      var tip = label + "：" + r[1] + (s.method ? "（" + s.method + "）" : "") + (s.detail ? " " + s.detail : "");
+      return '<span class="uchip ' + r[0] + '" title="' + esc(tip) + '"><span class="u-name">' +
+        esc(label) + '</span><span class="u-st">' + esc(r[1]) + "</span></span>";
+    }).join("");
+    return '<div class="unlock-group"><div class="unlock-group-name">' + esc(title) +
+      '</div><div class="unlock-chips">' + chips + "</div></div>";
+  }
+  function unlockCmd(node) {
+    var name = String(node.name || "").replace(/(["$`\\])/g, "\\$1");
+    return "curl -fsSL " + location.origin + "/unlock/unlock.sh | sudo bash -s -- \"" + name + "\"";
+  }
+  // 还没探测过的节点：解锁栏直接给出安装命令，复制到那台服务器跑一次就行。
+  function unlockInstallHTML(node) {
+    return '<p class="hint unlock-hint">还没探测。在这台服务器上跑这一条，解锁状态就会出现（面板需先装好解锁后端）：</p>' +
+      '<div class="unlock-cmd"><code>' + esc(unlockCmd(node)) + '</code>' +
+      '<button type="button" class="unlock-copy" data-copy="' + esc(unlockCmd(node)) + '">复制</button></div>';
+  }
+  function bindUnlockCopy(el) {
+    el.querySelectorAll(".unlock-copy").forEach(function (btn) {
+      btn.onclick = function () {
+        var text = btn.getAttribute("data-copy") || "";
+        var old = btn.textContent;
+        function done() { btn.textContent = "已复制"; setTimeout(function () { btn.textContent = old; }, 1500); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+        } else { fallbackCopy(text); done(); }
+      };
+    });
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (e) { /* 复制失败就让用户手动选 */ }
+    document.body.removeChild(ta);
+  }
+  function fetchUnlock(node) {
+    if (!node || !node.name) return;
+    var cur = unlockData[node.uuid];
+    if (cur && !cur.__none) return; // 已有数据或正在拉
+    if (cur && cur.__none && Date.now() - cur.at < 60000) return; // 没数据时每分钟重试一次，跑完命令不用刷新页面
+    unlockData[node.uuid] = { __loading: true };
+    fetch("/unlock/" + encodeURIComponent(node.name) + ".json", { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) {
+        if (j && j.unlock) { unlockData[node.uuid] = j; render(); }
+        else { unlockData[node.uuid] = { __none: true, at: Date.now() }; }
+      })
+      .catch(function () { unlockData[node.uuid] = { __none: true, at: Date.now() }; });
   }
 
   function fmtClock(ms) {
@@ -689,6 +792,41 @@
       } else {
         setText(q("trafficVal"), "—");
         segBar(q("trafficFill"), null, "#10b981");
+      }
+    }
+
+    // 流媒体与 AI 解锁（延迟检测下面）：有数据就显示标签；还没探测的节点
+    // 直接给出安装命令，复制到那台服务器跑一次，标签自动出现。
+    fetchUnlock(node);
+    var unlockSec = q("unlock");
+    var uData = unlockData[node.uuid];
+    unlockSec.hidden = false;
+    if (uData && uData.unlock) {
+      var uSig = JSON.stringify(uData);
+      if (uSig !== unlockSig[node.uuid]) {
+        unlockSig[node.uuid] = uSig;
+        var u = uData.unlock;
+        var html = unlockGroupHTML("流媒体", u.global) + unlockGroupHTML("AI", u.ai);
+        if (u.regional) {
+          html += unlockGroupHTML("地区流媒体" + (u.regionalSuite ? "（" + String(u.regionalSuite).toUpperCase() + "）" : ""), u.regional);
+        }
+        q("unlockBody").innerHTML = html;
+        var refreshBtn = q("unlockRefresh");
+        refreshBtn.hidden = false;
+        refreshBtn.setAttribute("data-copy", unlockCmd(node));
+        bindUnlockCopy(unlockSec);
+        var t = uData.time ? new Date(uData.time) : null;
+        setText(q("unlockTime"), t && !isNaN(t) ? "探测于 " + t.getFullYear() + "-" +
+          String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") : "");
+      }
+    } else {
+      var nSig = "none:" + unlockCmd(node);
+      if (nSig !== unlockSig[node.uuid]) {
+        unlockSig[node.uuid] = nSig;
+        q("unlockBody").innerHTML = unlockInstallHTML(node);
+        q("unlockRefresh").hidden = true;
+        bindUnlockCopy(unlockSec);
+        setText(q("unlockTime"), "");
       }
     }
 
