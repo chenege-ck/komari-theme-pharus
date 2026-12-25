@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.5.5 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.5.6 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -902,9 +902,9 @@
             dots.className = "ping-dots";
             var count = Math.min(24, pts.length);
             var bucket = pts.length / count;
-            // 圆点按时段归三类：上午 6-12 点、中午 12-18 点、晚上 18-次日 6 点，
-            // 组内保持时间顺序。
-            var groups = { "上午": [], "中午": [], "晚上": [] };
+            // 圆点按官方时段名归四类：凌晨 1-7 点、上午 7-12 点、
+            // 下午 12-19 点、晚上 19-24 点，组内保持时间顺序。
+            var groups = { "凌晨": [], "上午": [], "下午": [], "晚上": [] };
             for (var k = 0; k < count; k++) {
               var start = Math.floor(k * bucket), end = Math.floor((k + 1) * bucket);
               var lost = 0;
@@ -916,10 +916,10 @@
               var range = fmtClock(pts[start].t) + "–" + fmtClock(pts[end - 1].t);
               d.title = range + (lost > 0 ? " · 超时 ×" + lost : " · 正常");
               var hour = new Date(pts[start].t).getHours();
-              var gname = hour >= 6 && hour < 12 ? "上午" : hour >= 12 && hour < 18 ? "中午" : "晚上";
+              var gname = hour < 7 ? "凌晨" : hour < 12 ? "上午" : hour < 19 ? "下午" : "晚上";
               groups[gname].push(d);
             }
-            ["上午", "中午", "晚上"].forEach(function (gname) {
+            ["凌晨", "上午", "下午", "晚上"].forEach(function (gname) {
               if (!groups[gname].length) return;
               var g = document.createElement("span");
               g.className = "ping-dot-group";
