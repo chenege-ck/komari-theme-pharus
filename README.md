@@ -271,3 +271,11 @@ MIT。视觉风格参考 Pharus 默认主题（MIT，pharus-monitor/pharus），
 Caddy 兼容：`unlock-all.sh` 自动识别宿主机 Caddy 和名为 `caddy`
 的 Docker 容器（配置文件从挂载里找，校验/重载走 `docker exec`）。
 解锁文件由接收服务直接发，Caddy 只转发，不用挂静态目录。
+
+安装方式判定：`unlock-all.sh` 先识别 Komari 本体装法
+（Docker 容器 / 官方一键脚本 systemd / 手动二进制）和反向代理
+（Caddy 宿主机·容器自动配，含多站点只改面板站点块；
+Nginx 宿主机自动加 location；OpenResty/1Panel/宝塔/NPM
+不乱改面板配置，给中文手动步骤；无反代直连端口会提示先加反代）。
+面板地址和本机节点名也自动判定（Caddyfile/Nginx 配置/本机 API），
+不用手填。无 systemd 时接收服务降级 nohup 运行并提示。
