@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.7.1 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.7.2 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -844,13 +844,6 @@
     fetchUnlock(node);
     var unlockSec = q("unlock");
     var uData = unlockData[node.uuid];
-    // 卡片背景国旗水印：探测出国家后，整卡背面朦胧显示该国国旗。
-    if (uData && uData.countryCode) {
-      var cc = String(uData.countryCode).toLowerCase();
-      if (/^[a-z]{2}$/.test(cc)) {
-        card.style.setProperty("--flag-url", 'url("https://flagcdn.com/w640/' + cc + '.png")');
-      }
-    }
     unlockSec.hidden = false;
     if (uData && uData.unlock) {
       var uSig = JSON.stringify(uData);
