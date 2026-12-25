@@ -45,7 +45,16 @@ run_heartbeat() {
 
 [[ $EUID -eq 0 ]] || { echo "请用 root 运行" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "需要 python3" >&2; exit 1; }
-command -v caddy >/dev/null || { echo "找不到 caddy" >&2; exit 1; }
+# Caddy 两种装法都支持：宿主机命令，或名为 caddy 的 Docker 容器。
+CADDY_MODE=""
+if command -v caddy >/dev/null; then
+  CADDY_MODE="host"
+elif command -v docker >/dev/null && docker ps --format '{{.Names}}' | grep -qx caddy; then
+  CADDY_MODE="docker"
+else
+  echo "找不到 caddy（宿主机命令和名为 caddy 的 Docker 容器都没有）" >&2
+  exit 1
+fi
 
 echo "开始安装解锁后端并探测本机节点「$NODE」，预计总时长约 1-3 分钟"
 echo "（主要花在最后的解锁探测，缺依赖时装包会再多几十秒）"
@@ -73,10 +82,12 @@ cat >/usr/local/bin/komari-unlock-upload <<'EOF_UPLOAD_PY'
 
 节点安装时 scripts/unlock.sh 探测一次流媒体/AI 解锁，把结果 JSON
 POST 到面板的 /unlock-upload（带 X-Token 令牌），本服务校验令牌后
-写成 /root/komari/unlock/<节点名>.json，Caddy 把这个目录挂在
-/unlock/ 下静态 serving，主题同源拉取显示。
+写成 /root/komari/unlock/<节点名>.json；主题同源拉取
+/unlock/<节点名>.json 和 /unlock/unlock.sh 时，也由本服务直接发文件，
+Caddy 只需把 /unlock/* 和 /unlock-upload 都转发过来，
+不用给 Caddy（尤其是容器版）挂静态目录。
 
-只监听 127.0.0.1，对外入口只有 Caddy 的 /unlock-upload 转发。
+只监听 127.0.0.1，对外入口只有 Caddy 转发。
 令牌在 /root/komari/.unlock-token（不在 web 目录里，访客拿不到）。
 """
 import hmac
@@ -84,6 +95,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = os.environ.get("UNLOCK_HOST", "127.0.0.1")
@@ -115,7 +127,38 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self.reply(405, {"ok": False, "error": "method not allowed"})
+        # 只发 unlock 目录里的 .json 和 unlock.sh，别的路径一律 404。
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/unlock/"):
+            self.reply(404, {"ok": False, "error": "not found"})
+            return
+        name = urllib.parse.unquote(path[len("/unlock/"):])
+        if (
+            not name
+            or len(name) > 80
+            or BAD_NAME.search(name)
+            or not (name.endswith(".json") or name == "unlock.sh")
+        ):
+            self.reply(404, {"ok": False, "error": "not found"})
+            return
+        full = os.path.join(UNLOCK_DIR, name)
+        try:
+            with open(full, "rb") as f:
+                body = f.read()
+        except OSError:
+            self.reply(404, {"ok": False, "error": "not found"})
+            return
+        ctype = (
+            "application/json; charset=utf-8"
+            if name.endswith(".json")
+            else "text/x-shellscript; charset=utf-8"
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         token = read_token()
@@ -316,10 +359,35 @@ chmod 644 "$UNLOCK_DIR/unlock.sh"
 
 step "第 3 步/共 4 步" "配置 Caddy 转发"
 CADDYFILE=""
-for f in /etc/caddy/Caddyfile /usr/local/etc/caddy/Caddyfile; do
+for f in /etc/caddy/Caddyfile /usr/local/etc/caddy/Caddyfile /root/caddy/Caddyfile; do
   [[ -f "$f" ]] && CADDYFILE="$f" && break
 done
-[[ -n "$CADDYFILE" ]] || { echo "找不到 Caddyfile" >&2; exit 1; }
+if [[ -z "$CADDYFILE" && "$CADDY_MODE" == "docker" ]]; then
+  # 从容器挂载里找宿主机上的 Caddyfile 路径
+  CADDYFILE="$(docker inspect caddy --format '{{json .Mounts}}' | python3 -c '
+import json, sys
+for m in json.load(sys.stdin):
+    if m.get("Destination") == "/etc/caddy/Caddyfile":
+        print(m.get("Source", ""))
+        break
+')"
+fi
+[[ -n "$CADDYFILE" && -f "$CADDYFILE" ]] || { echo "找不到 Caddyfile" >&2; exit 1; }
+echo "Caddy 模式：$CADDY_MODE，配置文件：$CADDYFILE"
+caddy_validate() {
+  if [[ "$CADDY_MODE" == "docker" ]]; then
+    docker exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1
+  else
+    caddy validate --config "$CADDYFILE" >/dev/null 2>&1
+  fi
+}
+caddy_reload() {
+  if [[ "$CADDY_MODE" == "docker" ]]; then
+    docker exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null || docker restart caddy >/dev/null
+  else
+    systemctl reload caddy 2>/dev/null || systemctl restart caddy
+  fi
+}
 if grep -q "/unlock" "$CADDYFILE"; then
   echo "Caddy 已经有 /unlock 配置，跳过"
 else
@@ -334,9 +402,8 @@ else
   echo "已备份: $BACKUP"
   cat >"$CADDYFILE" <<EOF
 $PANEL_ADDR {
-    handle_path /unlock/* {
-        root * $UNLOCK_DIR
-        file_server
+    handle /unlock/* {
+        reverse_proxy 127.0.0.1:$UPLOAD_PORT
     }
     handle /unlock-upload {
         reverse_proxy 127.0.0.1:$UPLOAD_PORT
@@ -346,12 +413,12 @@ $PANEL_ADDR {
     }
 }
 EOF
-  if ! caddy validate --config "$CADDYFILE" >/dev/null 2>&1; then
+  if ! caddy_validate; then
     echo "新 Caddy 配置校验失败，已还原备份" >&2
     cp "$BACKUP" "$CADDYFILE"
     exit 1
   fi
-  systemctl reload caddy 2>/dev/null || systemctl restart caddy
+  caddy_reload
   sleep 1
   echo "Caddy 已更新"
 fi

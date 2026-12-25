@@ -3,10 +3,12 @@
 
 节点安装时 scripts/unlock.sh 探测一次流媒体/AI 解锁，把结果 JSON
 POST 到面板的 /unlock-upload（带 X-Token 令牌），本服务校验令牌后
-写成 /root/komari/unlock/<节点名>.json，Caddy 把这个目录挂在
-/unlock/ 下静态 serving，主题同源拉取显示。
+写成 /root/komari/unlock/<节点名>.json；主题同源拉取
+/unlock/<节点名>.json 和 /unlock/unlock.sh 时，也由本服务直接发文件，
+Caddy 只需把 /unlock/* 和 /unlock-upload 都转发过来，
+不用给 Caddy（尤其是容器版）挂静态目录。
 
-只监听 127.0.0.1，对外入口只有 Caddy 的 /unlock-upload 转发。
+只监听 127.0.0.1，对外入口只有 Caddy 转发。
 令牌在 /root/komari/.unlock-token（不在 web 目录里，访客拿不到）。
 """
 import hmac
@@ -14,6 +16,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = os.environ.get("UNLOCK_HOST", "127.0.0.1")
@@ -45,7 +48,38 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self.reply(405, {"ok": False, "error": "method not allowed"})
+        # 只发 unlock 目录里的 .json 和 unlock.sh，别的路径一律 404。
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/unlock/"):
+            self.reply(404, {"ok": False, "error": "not found"})
+            return
+        name = urllib.parse.unquote(path[len("/unlock/"):])
+        if (
+            not name
+            or len(name) > 80
+            or BAD_NAME.search(name)
+            or not (name.endswith(".json") or name == "unlock.sh")
+        ):
+            self.reply(404, {"ok": False, "error": "not found"})
+            return
+        full = os.path.join(UNLOCK_DIR, name)
+        try:
+            with open(full, "rb") as f:
+                body = f.read()
+        except OSError:
+            self.reply(404, {"ok": False, "error": "not found"})
+            return
+        ctype = (
+            "application/json; charset=utf-8"
+            if name.endswith(".json")
+            else "text/x-shellscript; charset=utf-8"
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         token = read_token()
