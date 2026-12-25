@@ -1,5 +1,9 @@
 # komari-theme-pharus
 
+![主题预览](preview.png)
+
+**下载：[komari-theme-pharus-v0.4.11.zip](https://github.com/chenege-ck/komari-theme-pharus/releases/download/v0.4.11/komari-theme-pharus-v0.4.11.zip)**（最新版在右侧 Releases 里）
+
 把 [Pharus](https://github.com/pharus-monitor/pharus) 默认主题的灯塔风格搬到 Komari。
 
 Pharus 本身是一套独立的 Rust 监控系统，和 Komari 不兼容。这个主题**不是**把 Pharus 整个搬过来，而是照着它的样子重写了一个 Komari 主题：深海底色 + 琥珀灯塔、顶部总览条、节点卡片带 CPU 仪表盘、内存 / Swap / 硬盘进度条、上下行、负载与在线时长。数据全部来自 Komari 自己的公开接口。
@@ -45,7 +49,7 @@ Komari 没有对应的接口，做不出来也不造假数据：
 
 ## 安装
 
-1. 在本仓库 Release 里下载 `komari-theme-pharus-v0.4.2.zip`（不要下源码 zip，那个装不上）
+1. 在本仓库 [Release](https://github.com/chenege-ck/komari-theme-pharus/releases) 里下载 `komari-theme-pharus-v0.4.11.zip`（不要下源码 zip，那个装不上）
 2. Komari 后台 → 主题 → 上传 zip → 设为当前主题
 3. 主题设置里可以改刷新间隔和默认按地区分组
 
@@ -55,7 +59,7 @@ Komari 没有对应的接口，做不出来也不造假数据：
 
 ```bash
 bash scripts/package.sh
-# 生成 komari-theme-pharus-v0.4.2.zip（根目录含 komari-theme.json + dist/）
+# 生成 komari-theme-pharus-v0.4.11.zip（根目录含 komari-theme.json + dist/）
 ```
 
 本地预览：用任意静态服务器跑 `dist/`，再把请求代理到你的 Komari 面板（`/api/*`），例如：
