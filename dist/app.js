@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.7.2 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.7.3 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -689,7 +689,15 @@
     var online = isOnline(node);
     card.classList.toggle("is-online", online);
     card.classList.toggle("is-offline", !online);
-    setText(q("flag"), regionFlag(node.region || node.group || ""));
+    // 标题国旗：用国旗图片（Windows 不渲染国旗 emoji，只显示字母）
+    var flagEl = q("flag");
+    var rcode = regionCode(node.region || node.group || "");
+    if (/^[A-Z]{2}$/.test(rcode)) {
+      var flagHtml = '<img src="https://flagcdn.com/w80/' + rcode.toLowerCase() + '.png" alt="' + rcode + '">';
+      if (flagEl.innerHTML !== flagHtml) flagEl.innerHTML = flagHtml;
+    } else {
+      setText(flagEl, regionFlag(node.region || node.group || ""));
+    }
     setText(q("name"), node.name || node.uuid.slice(0, 8));
     // 卡片头：系统 · 核心数（例如 "Alpine Linux v3.23 · 2C"），下面是脱敏 IP。
     setText(q("osLine"), [node.os, node.cpu_cores ? node.cpu_cores + "C" : ""].filter(Boolean).join(" · ") || "—");
