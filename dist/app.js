@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.6.3 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.6.4 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,

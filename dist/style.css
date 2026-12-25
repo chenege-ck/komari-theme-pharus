@@ -124,8 +124,8 @@ code { font-family: var(--font-mono); }
 .card.is-offline { opacity: 0.6; filter: saturate(0.5); }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
 .card-title { min-width: 0; }
-.card-title h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flag { font-size: 15px; margin-right: 6px; }
+.card-title h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: 0.01em; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.flag { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #92400e; background: linear-gradient(135deg, #fde68a, #fbbf24); border: 1px solid #f59e0b; border-radius: 7px; padding: 2px 7px; line-height: 1.4; flex-shrink: 0; }
 .flag:empty { display: none; }
 .price-pill { font-size: 12px; font-weight: 700; padding: 3px 12px; border-radius: 999px; border: 1px solid #bbf7d0; color: #16a34a; background: #f0fdf4; }
 .head-sub { margin: 4px 0 0; font-size: 12px; font-weight: 500; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
