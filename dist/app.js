@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.5.4 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.5.5 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -902,6 +902,9 @@
             dots.className = "ping-dots";
             var count = Math.min(24, pts.length);
             var bucket = pts.length / count;
+            // 圆点按时段归三类：上午 6-12 点、中午 12-18 点、晚上 18-次日 6 点，
+            // 组内保持时间顺序。
+            var groups = { "上午": [], "中午": [], "晚上": [] };
             for (var k = 0; k < count; k++) {
               var start = Math.floor(k * bucket), end = Math.floor((k + 1) * bucket);
               var lost = 0;
@@ -912,8 +915,21 @@
               d.className = "pdot" + (lost > 0 ? " bad" : "");
               var range = fmtClock(pts[start].t) + "–" + fmtClock(pts[end - 1].t);
               d.title = range + (lost > 0 ? " · 超时 ×" + lost : " · 正常");
-              dots.appendChild(d);
+              var hour = new Date(pts[start].t).getHours();
+              var gname = hour >= 6 && hour < 12 ? "上午" : hour >= 12 && hour < 18 ? "中午" : "晚上";
+              groups[gname].push(d);
             }
+            ["上午", "中午", "晚上"].forEach(function (gname) {
+              if (!groups[gname].length) return;
+              var g = document.createElement("span");
+              g.className = "ping-dot-group";
+              var label = document.createElement("span");
+              label.className = "ping-dot-label";
+              label.textContent = gname;
+              g.appendChild(label);
+              groups[gname].forEach(function (d) { g.appendChild(d); });
+              dots.appendChild(g);
+            });
             task.appendChild(dots);
           }
           pingsEl.appendChild(task);

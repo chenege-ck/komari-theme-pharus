@@ -98,13 +98,13 @@ code { font-family: var(--font-mono); }
 .main { padding-top: 1.5rem; padding-bottom: 3rem; }
 
 /* Grid + cards — white cards, soft shadow, like the screenshot */
-.grid { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-top: 1.5rem; }
+.grid { display: grid; grid-template-columns: 1fr; gap: 0.75rem; margin-top: 1rem; }
 @media (min-width: 768px) { .grid { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 1280px) { .grid { grid-template-columns: repeat(3, 1fr); } }
 .region-title { grid-column: 1 / -1; margin: 0.5rem 0 0; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: var(--text-secondary); }
 .card {
   position: relative; background: var(--bg-surface); border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg); padding: 1.125rem 1.25rem;
+  border-radius: var(--radius-lg); padding: 0.75rem 0.875rem;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   overflow: hidden;
 }
@@ -126,7 +126,7 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .status-pill.online { color: var(--ok); border-color: var(--green-border); background: var(--green-bg); }
 .status-pill.online .dot { box-shadow: 0 0 8px var(--ok); animation: blink 2s infinite; }
 
-.card-body { display: flex; align-items: center; gap: 1.25rem; margin-top: 1.25rem; }
+.card-body { display: flex; align-items: center; gap: 0.875rem; margin-top: 0.625rem; }
 .gauge { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
 .gauge-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .gauge-track { stroke: var(--track); }
@@ -134,12 +134,12 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .gauge-value { font-family: var(--font-sans); font-size: 20px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: center; white-space: nowrap; }
 .gauge-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary); }
-.meters { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.875rem; }
+.meters { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .meter-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .meter-value { font-family: var(--font-sans); font-size: 12px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Segmented bars — rows of small blocks, filled count = usage, like the reference */
-.seg-bar { display: flex; gap: 3px; margin-top: 6px; min-height: 8px; }
+.seg-bar { display: flex; gap: 3px; margin-top: 4px; min-height: 8px; }
 .seg { flex: 1; height: 8px; border-radius: 2px; background: var(--track); }
 /* Network — big colored rates + dotted realtime sparkline + totals */
 .net-sec { margin-top: 0.25rem; }
@@ -151,19 +151,19 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .net-rate { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .net-rate.up { color: #2563eb; }
 .net-rate.down { color: #16a34a; }
-.dot-row { display: flex; align-items: flex-end; gap: 7px; min-height: 18px; margin: 4px 0 8px; }
+.dot-row { display: flex; align-items: flex-end; gap: 7px; min-height: 14px; margin: 2px 0 4px; }
 .dot-row .dot { flex-shrink: 0; border-radius: 50%; }
 .dot-live { margin-left: auto; font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
-.net-total { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 10px; }
+.net-total { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 6px; }
 .net-total:last-child { margin-bottom: 0; }
 .net-total-val { font-size: 13px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.divider { height: 1px; background: var(--border-subtle); margin: 1rem 0; }
-.kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 1.25rem; row-gap: 0.5rem; }
+.divider { height: 1px; background: var(--border-subtle); margin: 0.625rem 0; }
+.kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 1rem; row-gap: 0.375rem; }
 .kv { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 12px; min-width: 0; }
 .kv .k { color: var(--text-secondary); font-weight: 500; white-space: nowrap; flex-shrink: 0; }
 .kv .v { font-family: var(--font-sans); font-weight: 600; color: var(--text-primary); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-variant-numeric: tabular-nums; }
-.mini-head { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.5rem; }
+.mini-head { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.375rem; }
 .mini-head-btn { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-secondary); background: none; border: 0; padding: 0; margin-bottom: 0.5rem; cursor: pointer; }
 .mini-head-btn:hover { color: var(--text-primary); }
 .chip-btn { cursor: pointer; }
@@ -196,18 +196,18 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .trend-stats .ts-k { color: var(--text-secondary); font-weight: 500; }
 .trend-svg { width: 100%; height: 120px; display: block; color: var(--text-muted); }
 /* Node info — moved to the top of the card, replacing the truncated OS · CPU line */
-.node-info { margin-top: 0.625rem; padding-top: 0.625rem; border-top: 1px solid var(--border-subtle); font-size: 12px; }
-.ni-grid { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 1rem; row-gap: 0.375rem; }
+.node-info { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle); font-size: 12px; }
+.ni-grid { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 0.75rem; row-gap: 0.25rem; }
 .ni-grid .v { font-family: var(--font-sans); font-weight: 600; color: var(--text-primary); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-variant-numeric: tabular-nums; }
 .ni-grid .v.v-green { color: var(--ok); font-weight: 700; }
 
 /* Latency rows — one full-width row per task: name | latency | loss */
-.result-chips { display: flex; flex-direction: column; gap: 6px; min-height: 26px; }
+.result-chips { display: flex; flex-direction: column; gap: 4px; min-height: 26px; }
 .chip {
   display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;
   width: 100%; font-size: 13px; font-weight: 600; color: var(--green-600);
   background: var(--bg-surface); border: 1px solid var(--border-subtle);
-  border-radius: 10px; padding: 8px 12px; font-family: var(--font-sans);
+  border-radius: 10px; padding: 5px 10px; font-family: var(--font-sans);
 }
 .chip.warn { color: #b45309; background: #fffbeb; border-color: #fde68a; }
 :root[data-theme="dark"] .chip.warn { color: var(--beacon-300); background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); }
@@ -217,8 +217,10 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .chip .chip-lat, .chip .chip-loss { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 24h latency dots — one round dot per sample under each task row, always visible */
 .ping-task { display: flex; flex-direction: column; }
-.ping-dots { display: flex; gap: 3px; margin: 6px 2px 2px; }
-.ping-dots .pdot { flex: 1 1 0; min-width: 0; max-width: 10px; aspect-ratio: 1; border-radius: 50%; background: #22c55e; }
+.ping-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 4px 2px 0; }
+.ping-dot-group { display: inline-flex; align-items: center; gap: 3px; }
+.ping-dot-label { font-size: 11px; font-weight: 600; color: var(--text-muted); margin-right: 2px; }
+.ping-dots .pdot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #22c55e; }
 .ping-dots .pdot.bad { background: #dc2626; }
 
 .empty { text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
@@ -231,15 +233,15 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
    面板服务器 /unlock/<节点名>.json，主题只负责拉取显示；没有数据就不显示。 */
 .unlock-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .unlock-time { font-size: 11px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
-.unlock-group { margin-bottom: 0.5rem; }
+.unlock-group { margin-bottom: 0.375rem; }
 .unlock-group:last-child { margin-bottom: 0; }
-.unlock-group-name { font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 0.375rem; }
-.unlock-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.unlock-group-name { font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 0.25rem; }
+.unlock-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .uchip {
   display: inline-flex; align-items: baseline; gap: 0.375rem;
   font-size: 12px; font-weight: 600; color: var(--text-secondary);
   background: var(--bg-surface); border: 1px solid var(--border-subtle);
-  border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+  border-radius: 999px; padding: 2px 8px; white-space: nowrap;
 }
 .uchip .u-name { color: var(--text-primary); }
 .uchip .u-st { font-weight: 700; font-variant-numeric: tabular-nums; }
