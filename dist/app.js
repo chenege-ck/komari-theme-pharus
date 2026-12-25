@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.5.6 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.5.7 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -900,27 +900,27 @@
           if (pts.length) {
             var dots = document.createElement("div");
             dots.className = "ping-dots";
-            var count = Math.min(24, pts.length);
-            var bucket = pts.length / count;
-            // 圆点按官方时段名归四类：凌晨 1-7 点、上午 7-12 点、
-            // 下午 12-19 点、晚上 19-24 点，组内保持时间顺序。
+            // 固定 24 个整点位置（0-23 点），按官方时段名归四类：
+            // 凌晨 1-7 点、上午 7-12 点、下午 12-19 点、晚上 19-24 点。
+            // 没数据的小时灰点，有超时红点，正常绿点，四类永远齐全。
+            var byHour = {};
+            pts.forEach(function (pt) {
+              var h = new Date(pt.t).getHours();
+              if (!byHour[h]) byHour[h] = { lost: 0, total: 0 };
+              byHour[h].total++;
+              if (pt.v == null || pt.v < 0) byHour[h].lost++;
+            });
             var groups = { "凌晨": [], "上午": [], "下午": [], "晚上": [] };
-            for (var k = 0; k < count; k++) {
-              var start = Math.floor(k * bucket), end = Math.floor((k + 1) * bucket);
-              var lost = 0;
-              for (var j = start; j < end; j++) {
-                if (pts[j].v == null || pts[j].v < 0) lost++;
-              }
+            for (var hour = 0; hour < 24; hour++) {
+              var info = byHour[hour];
               var d = document.createElement("span");
-              d.className = "pdot" + (lost > 0 ? " bad" : "");
-              var range = fmtClock(pts[start].t) + "–" + fmtClock(pts[end - 1].t);
-              d.title = range + (lost > 0 ? " · 超时 ×" + lost : " · 正常");
-              var hour = new Date(pts[start].t).getHours();
+              d.className = "pdot" + (!info ? " nodata" : info.lost > 0 ? " bad" : "");
+              d.title = hour + ":00–" + (hour + 1) + ":00" +
+                (!info ? " · 无数据" : info.lost > 0 ? " · 超时 ×" + info.lost : " · 正常");
               var gname = hour < 7 ? "凌晨" : hour < 12 ? "上午" : hour < 19 ? "下午" : "晚上";
               groups[gname].push(d);
             }
             ["凌晨", "上午", "下午", "晚上"].forEach(function (gname) {
-              if (!groups[gname].length) return;
               var g = document.createElement("span");
               g.className = "ping-dot-group";
               var label = document.createElement("span");

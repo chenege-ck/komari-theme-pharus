@@ -222,6 +222,7 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .ping-dot-label { font-size: 11px; font-weight: 600; color: var(--text-muted); margin-right: 2px; }
 .ping-dots .pdot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #22c55e; }
 .ping-dots .pdot.bad { background: #dc2626; }
+.ping-dots .pdot.nodata { background: var(--border-strong, #d4d4d8); opacity: 0.55; }
 
 .empty { text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
 .empty-title { font-size: 16px; font-weight: 600; color: var(--text-primary); margin: 0 0 0.5rem; }
