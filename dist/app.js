@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.7.0 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.7.1 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -570,7 +570,7 @@
     }).join("");
     return '<svg class="ping-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(s.name) + ' 24小时延迟走势">' +
       '<line x1="' + PAD + '" y1="' + (H - 16) + '" x2="' + (W - PAD) + '" y2="' + (H - 16) + '" stroke="currentColor" stroke-width="0.5" opacity="0.2"/>' +
-      '<path d="' + esc(d) + '" fill="none" stroke="#171717" stroke-width="2"/>' + dots + labels + '</svg>';
+      '<path d="' + esc(d) + '" fill="none" stroke="#16a34a" stroke-width="2"/>' + dots + labels + '</svg>';
   }
 
   // ---- performance trend: metric defs, value extraction, chart, fetching ----
@@ -578,25 +578,25 @@
   // trendValue handles both. mem/disk totals are 0 in load records, so the
   // node's own mem_total / disk_total is used for the percent.
   var TREND_METRICS = {
-    cpu: { name: "CPU", color: "#171717", fmt: function (v) { return v == null ? "—" : v.toFixed(2) + "%"; },
+    cpu: { name: "CPU", color: "#2563eb", fmt: function (v) { return v == null ? "—" : v.toFixed(2) + "%"; },
       get: function (r) { return r.cpu != null ? (typeof r.cpu === "object" ? r.cpu.usage : r.cpu) : null; } },
-    mem: { name: "内存", color: "#525252", fmt: function (v) { return v == null ? "—" : v.toFixed(2) + "%"; },
+    mem: { name: "内存", color: "#9333ea", fmt: function (v) { return v == null ? "—" : v.toFixed(2) + "%"; },
       get: function (r, n) {
         var u = r.ram != null ? (typeof r.ram === "object" ? r.ram.used : r.ram) : null;
         var t = (r.ram && typeof r.ram === "object" && r.ram.total) ? r.ram.total : n.mem_total;
         return u == null || !t ? null : u / t * 100;
       } },
-    disk: { name: "磁盘", color: "#737373", fmt: function (v) { return v == null ? "—" : v.toFixed(2) + "%"; },
+    disk: { name: "磁盘", color: "#7c3aed", fmt: function (v) { return v == null ? "—" : v.toFixed(2) + "%"; },
       get: function (r, n) {
         var u = r.disk != null ? (typeof r.disk === "object" ? r.disk.used : r.disk) : null;
         var t = (r.disk && typeof r.disk === "object" && r.disk.total) ? r.disk.total : n.disk_total;
         return u == null || !t ? null : u / t * 100;
       } },
-    net: { name: "网络", color: "#171717", fmt: function (v) { return fmtSpeed(v); },
+    net: { name: "网络", color: "#2563eb", fmt: function (v) { return fmtSpeed(v); },
       get: function (r) { return r.network ? (r.network.up || 0) + (r.network.down || 0) : (r.net_in || 0) + (r.net_out || 0); } },
-    conn: { name: "连接数", color: "#a3a3a3", fmt: function (v) { return v == null ? "—" : String(Math.round(v)); },
+    conn: { name: "连接数", color: "#0891b2", fmt: function (v) { return v == null ? "—" : String(Math.round(v)); },
       get: function (r) { return (r.connections && typeof r.connections === "object") ? (r.connections.tcp || 0) + (r.connections.udp || 0) : (r.connections || 0) + (r.connections_udp || 0); } },
-    proc: { name: "进程", color: "#404040", fmt: function (v) { return v == null ? "—" : String(Math.round(v)); },
+    proc: { name: "进程", color: "#059669", fmt: function (v) { return v == null ? "—" : String(Math.round(v)); },
       get: function (r) { return r.process; } }
   };
   function trendPoints(uuid, node, metric, range) {
@@ -714,11 +714,11 @@
 
     if (rec) {
       setText(q("memVal"), fmtGB(rec.ram.used) + " / " + fmtGB(rec.ram.total));
-      segBar(q("memFill"), pct(rec.ram.used, rec.ram.total), "#525252");
+      segBar(q("memFill"), pct(rec.ram.used, rec.ram.total), "#8b5cf6");
       setText(q("swapVal"), rec.swap.total ? fmtGB(rec.swap.used) + " / " + fmtGB(rec.swap.total) : "0.00 G / 0.00 G");
-      segBar(q("swapFill"), pct(rec.swap.used, rec.swap.total), "#737373");
+      segBar(q("swapFill"), pct(rec.swap.used, rec.swap.total), "#e11d48");
       setText(q("diskVal"), fmtGB(rec.disk.used) + " / " + fmtGB(rec.disk.total));
-      segBar(q("diskFill"), pct(rec.disk.used, rec.disk.total), "#171717");
+      segBar(q("diskFill"), pct(rec.disk.used, rec.disk.total), "#f59e0b");
       setText(q("txRate"), fmtSpeed(rec.network.up));
       setText(q("rxRate"), fmtSpeed(rec.network.down));
       setText(q("netOut"), fmtGB(rec.network.totalUp));
@@ -735,8 +735,8 @@
     }
     // 上下行圆点实时迷你图：最近 15 个点，值越大点越大（上行绿点、下行黄点）。
     var arr = recent[node.uuid] || [];
-    renderDots(q("txDots"), arr.map(function (e) { return e.network ? e.network.up : 0; }), "#171717");
-    renderDots(q("rxDots"), arr.map(function (e) { return e.network ? e.network.down : 0; }), "#171717");
+    renderDots(q("txDots"), arr.map(function (e) { return e.network ? e.network.up : 0; }), "#22c55e");
+    renderDots(q("rxDots"), arr.map(function (e) { return e.network ? e.network.down : 0; }), "#f59e0b");
 
     // 性能趋势：默认隐藏，点服务器名字或 CPU 大圆圈展开/收起。
     // 收起时不拉数据也不画图，展开了才渲染。
@@ -829,13 +829,13 @@
       setText(q("trafficLabel"), "剩余 " + remain + (days != null ? " · " + days + "天后重置" : ""));
       if (trafficLimit > 0) {
         setText(q("trafficVal"), tot != null ? fmtBytes(tot) + " / " + fmtBytes(trafficLimit) : "— / " + fmtBytes(trafficLimit));
-        segBar(q("trafficFill"), tot != null ? pct(tot, trafficLimit) : null, "#171717");
+        segBar(q("trafficFill"), tot != null ? pct(tot, trafficLimit) : null, "#10b981");
       } else if (tot != null) {
         setText(q("trafficVal"), fmtBytes(tot) + " / ∞");
-        segBar(q("trafficFill"), null, "#171717");
+        segBar(q("trafficFill"), null, "#10b981");
       } else {
         setText(q("trafficVal"), "—");
-        segBar(q("trafficFill"), null, "#171717");
+        segBar(q("trafficFill"), null, "#10b981");
       }
     }
 
