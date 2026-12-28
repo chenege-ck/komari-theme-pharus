@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.8.5 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.8.7 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -748,6 +748,9 @@
                           .map(function (pt) { return pt.v; });
             var lo = vals.length ? Math.min.apply(null, vals) : 0;
             var hi = vals.length ? Math.max.apply(null, vals) : 1;
+            // 按当日（24 小时）最高/最低定总高，波浪有个对比尺度。
+            if (s.max != null && Number(s.max) > hi) hi = Number(s.max);
+            if (s.min != null && Number(s.min) < lo) lo = Number(s.min);
             if (hi - lo < 10) { hi += 5; lo = Math.max(0, lo - 5); }
             var W = 300, H = 60, PAD = 4;
             var X = function (i) { return win.length < 2 ? W / 2 : PAD + i * (W - PAD * 2) / (win.length - 1); };
@@ -772,7 +775,10 @@
             var waveEl = document.createElement("div");
             waveEl.className = "ping-wave";
             waveEl.title = "近 60 分钟延迟 · 最低 " + lo + " ms · 最高 " + hi + " ms";
-            waveEl.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+            var ticks = "";
+            for (var ti = 0; ti <= 4; ti++) ticks += '<span>' + Math.round(hi - (hi - lo) * ti / 4) + '</span>';
+            waveEl.innerHTML = '<span class="wave-axis">' + ticks + '</span>' +
+              '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
               '<path d="' + area + '" fill="rgba(34,197,94,0.18)"/>' +
               '<path d="' + line + '" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
               badDots +
