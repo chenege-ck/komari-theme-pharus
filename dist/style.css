@@ -247,4 +247,4 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .net-totals .net-total { display: inline-flex; gap: 6px; margin-bottom: 0; }
 
 .ping-wave { margin-top: 7px; }
-.ping-wave svg { display: block; width: 100%; height: 36px; }
+.ping-wave svg { display: block; width: 100%; height: 60px; }
