@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.8.8 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.8.9 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -787,9 +787,9 @@
             tip.className = "wave-tip";
             tip.hidden = true;
             waveEl.appendChild(tip);
-            waveEl.addEventListener("mousemove", function (e) {
+            var showTip = function (clientX) {
               var rect = waveEl.getBoundingClientRect();
-              var ratio = (e.clientX - rect.left) / rect.width;
+              var ratio = (clientX - rect.left) / rect.width;
               var idx = Math.round(ratio * (win.length - 1));
               idx = Math.max(0, Math.min(win.length - 1, idx));
               var pt = win[idx];
@@ -798,9 +798,13 @@
               var mm = String(d.getMinutes()).padStart(2, "0");
               tip.textContent = hh + ":" + mm + " · " + (pt.v == null || pt.v < 0 ? "超时" : pt.v + " ms");
               tip.hidden = false;
-              tip.style.left = Math.max(0, Math.min(rect.width - 90, e.clientX - rect.left - 30)) + "px";
-            });
+              tip.style.left = Math.max(0, Math.min(rect.width - 90, clientX - rect.left - 30)) + "px";
+            };
+            waveEl.addEventListener("mousemove", function (e) { showTip(e.clientX); });
             waveEl.addEventListener("mouseleave", function () { tip.hidden = true; });
+            waveEl.addEventListener("touchstart", function (e) { showTip(e.touches[0].clientX); }, { passive: true });
+            waveEl.addEventListener("touchmove", function (e) { e.preventDefault(); showTip(e.touches[0].clientX); }, { passive: false });
+            waveEl.addEventListener("touchend", function () { tip.hidden = true; });
             task.appendChild(waveEl);
           }
           pingsEl.appendChild(task);
