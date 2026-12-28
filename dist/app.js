@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.8.3 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.8.4 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -738,29 +738,46 @@
             render();
           });
           task.appendChild(chip);
-          // 近 60 分钟实时条：每根柱 = 1 分钟的延迟，高度按延迟，
-          // 绿 = 正常，黄 = 偏高，红 = 超时；探针每 10 秒测一次，
-          // 面板按分钟存点，这里每 30 秒拉一次新数据，柱子会自己往前走。
+          // 近 60 分钟延迟波浪：每分钟一个点，连成平滑波浪线，
+          // 绿 = 正常，红点 = 超时；每 30 秒拉一次新数据，波浪自己往前走。
           var s = series[id];
           var pts = (s && s.points) || [];
           if (pts.length) {
             var win = pts.slice(-60);
-            var maxV = 0;
-            win.forEach(function (pt) { if (pt.v != null && pt.v > maxV) maxV = pt.v; });
-            var avgV = s && s.avg ? Number(s.avg) : (maxV || 1);
-            var barsEl = document.createElement("div");
-            barsEl.className = "ping-bars";
-            win.forEach(function (pt) {
-              var bar = document.createElement("span");
-              var badPt = pt.v == null || pt.v < 0;
-              bar.className = "pbar" + (badPt ? " bad" : pt.v > avgV * 1.6 ? " warn" : "");
-              bar.style.height = badPt ? "100%" : Math.max(14, Math.round(pt.v / (maxV || 1) * 100)) + "%";
-              var d = new Date(pt.t);
-              bar.title = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") +
-                (badPt ? " · 超时" : " · " + pt.v + " ms");
-              barsEl.appendChild(bar);
+            var vals = win.filter(function (pt) { return pt.v != null && pt.v >= 0; })
+                          .map(function (pt) { return pt.v; });
+            var lo = vals.length ? Math.min.apply(null, vals) : 0;
+            var hi = vals.length ? Math.max.apply(null, vals) : 1;
+            if (hi - lo < 10) { hi += 5; lo = Math.max(0, lo - 5); }
+            var W = 300, H = 36, PAD = 3;
+            var X = function (i) { return win.length < 2 ? W / 2 : PAD + i * (W - PAD * 2) / (win.length - 1); };
+            var Y = function (v) { return H - PAD - (v - lo) / (hi - lo) * (H - PAD * 2); };
+            var coords = win.map(function (pt, i) {
+              return { x: X(i), y: (pt.v == null || pt.v < 0) ? PAD : Y(pt.v), bad: pt.v == null || pt.v < 0, pt: pt };
             });
-            task.appendChild(barsEl);
+            var line = "";
+            coords.forEach(function (c, i) {
+              if (i === 0) { line = "M" + c.x.toFixed(1) + "," + c.y.toFixed(1); return; }
+              var p = coords[i - 1];
+              var mx = ((p.x + c.x) / 2).toFixed(1);
+              line += " C" + mx + "," + p.y.toFixed(1) + " " + mx + "," + c.y.toFixed(1) +
+                      " " + c.x.toFixed(1) + "," + c.y.toFixed(1);
+            });
+            var area = line + " L" + coords[coords.length - 1].x.toFixed(1) + "," + H +
+                       " L" + coords[0].x.toFixed(1) + "," + H + " Z";
+            var badDots = coords.filter(function (c) { return c.bad; }).map(function (c) {
+              return '<circle cx="' + c.x.toFixed(1) + '" cy="' + PAD + '" r="2.5" fill="#ef4444"/>';
+            }).join("");
+            var last = coords[coords.length - 1];
+            var waveEl = document.createElement("div");
+            waveEl.className = "ping-wave";
+            waveEl.title = "近 60 分钟延迟 · 最低 " + lo + " ms · 最高 " + hi + " ms";
+            waveEl.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+              '<path d="' + area + '" fill="rgba(34,197,94,0.18)"/>' +
+              '<path d="' + line + '" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+              badDots +
+              '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.5" fill="#16a34a"/></svg>';
+            task.appendChild(waveEl);
           }
           pingsEl.appendChild(task);
         });
