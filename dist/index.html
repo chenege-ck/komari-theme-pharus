@@ -98,13 +98,21 @@
       <div class="divider"></div>
 
       <div class="net-sec">
-        <div class="net-rates">
-          <span class="net-rate-group"><span class="net-arrow up">↑</span><span class="net-rate" data-f="txRate">—</span></span>
-          <span class="net-rate-group"><span class="net-arrow down">↓</span><span class="net-rate" data-f="rxRate">—</span></span>
+        <div class="net-row">
+          <span class="net-label"><span class="net-arrow up">↑</span> 上传</span>
+          <span class="net-rate" data-f="txRate">—</span>
         </div>
-        <div class="net-totals">
-          <span class="net-total"><span class="net-label">出站</span><span class="net-total-val" data-f="netOut">—</span></span>
-          <span class="net-total"><span class="net-label">入站</span><span class="net-total-val" data-f="netIn">—</span></span>
+        <div class="net-row">
+          <span class="net-label"><span class="net-arrow down">↓</span> 下载</span>
+          <span class="net-rate" data-f="rxRate">—</span>
+        </div>
+        <div class="net-row">
+          <span class="net-label">出站</span>
+          <span class="net-total-val" data-f="netOut">—</span>
+        </div>
+        <div class="net-row">
+          <span class="net-label">入站</span>
+          <span class="net-total-val" data-f="netIn">—</span>
         </div>
       </div>
 
