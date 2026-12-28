@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.7.4 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.8.0 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -61,14 +61,7 @@
    30 个改成 24 个，一点约一小时，按住圆点显示这段的时间范围和超时次数。
    节点信息只剩进程数 / TCP / UDP（v0.4.8）：CPU 型号、内核、架构三项
    用户让隐藏；在线时长改成中文天格式（3天9小时、9小时30分这种）。
-   流媒体与 AI 解锁（v0.5.0）：主题是前端，跑不了探测脚本，所以解锁数据
-   由节点安装时用 ip-quality 脚本（github.com/Stance-git/ip-quality）
-   探测一次，scripts/unlock.sh 把结果 JSON 传到面板服务器，存在
-   /unlock/<节点名>.json（同源，Caddy 静态文件），主题拉取显示小标签；
-   不定时重复探测，解锁变了就重跑 unlock.sh 更新。存的 JSON 只有探测
-   时间和解锁结果，不含节点 IP。v0.5.1：解锁栏移到延迟检测下面；
-   还没探测的节点直接在栏里给出安装命令（节点名已填好，带复制按钮），
-   跑完命令后主题每分钟重试拉取，标签自动出现，不用刷新页面。 */
+   v0.8.0：流媒体与 AI 解锁功能全部删除。*/
 (function () {
   "use strict";
   var grid = document.getElementById("grid");
@@ -102,8 +95,6 @@
   var cards = {};         // uuid -> card element, created once
   var layoutKey = "";     // node order + grouping; rebuild only when it changes
   var pingSig = {};       // uuid -> last rendered ping signature
-  var unlockData = {};    // uuid -> unlock JSON (fetched once) or null (none)
-  var unlockSig = {};     // uuid -> last rendered unlock signature
 
   // ---- appearance: default follows system (light on the user's phone) ----
   var appearance = localStorage.getItem("appearance") || "system";
@@ -351,11 +342,13 @@
     if (pingRetryTimer) return;
     pingRetryTimer = setTimeout(function () { pingRetryTimer = null; refreshPing(); }, 10000);
   }
-  function refreshPing() {
+  // hours=24 全量（丢包/平均/时间线）；hours=2 轻量实时刷新，只更新最新延迟和柱子尾部。
+  function refreshPing(hours) {
+    var light = hours && hours < 24;
     getJSON("/api/task/ping").then(function (tasks) {
       pingTasks = Array.isArray(tasks) ? tasks : [];
       return Promise.all(nodes.map(function (n) {
-        return getJSON("/api/records/ping?uuid=" + encodeURIComponent(n.uuid) + "&hours=24").then(function (d) {
+        return getJSON("/api/records/ping?uuid=" + encodeURIComponent(n.uuid) + "&hours=" + (hours || 24)).then(function (d) {
           var recs = (d && d.records) || [];
           var stats = {};
           (d && d.tasks || []).forEach(function (t) { stats[t.id] = t; });
@@ -386,148 +379,25 @@
               avg: s.avg, min: s.min, max: s.max, loss: loss, total: s.total || b.total
             };
           });
-          pingData[n.uuid] = out;
-          pingSeries[n.uuid] = series;
+          if (light && pingSeries[n.uuid]) {
+            // 轻量刷新：保留 24 小时统计，只把最近 2 小时的点合并进去。
+            var cutoff = Date.now() - 2 * 3600 * 1000;
+            Object.keys(series).forEach(function (id) {
+              var oldS = pingSeries[n.uuid][id];
+              if (!oldS) { pingSeries[n.uuid][id] = series[id]; return; }
+              var kept = oldS.points.filter(function (pt) { return pt.t < cutoff; });
+              oldS.points = kept.concat(series[id].points);
+              if (pingData[n.uuid] && pingData[n.uuid][id] && out[id]) {
+                pingData[n.uuid][id].latency = out[id].latency;
+              }
+            });
+          } else {
+            pingData[n.uuid] = out;
+            pingSeries[n.uuid] = series;
+          }
         }).catch(function () { schedulePingRetry(); /* retry in 10s, don't wait 5 min */ });
       }));
     }).then(function () { pingLoaded = true; render(); }).catch(function () { schedulePingRetry(); /* ping unavailable: retry in 10s */ });
-  }
-
-  // ---- 流媒体与 AI 解锁 ----
-  // 数据在节点安装时探测一次（scripts/unlock.sh 跑 ip-quality 脚本），
-  // 结果 JSON 存在面板服务器 /unlock/<节点名>.json，主题同源拉取显示。
-  // 每个节点只拉一次；没有文件（404）就不显示这一节。
-  var UNLOCK_NAMES = {
-    TikTok: "TikTok", DisneyPlus: "Disney+", Netflix: "Netflix",
-    YouTube: "YouTube Premium", AmazonPrimeVideo: "Prime Video",
-    Spotify: "Spotify", Reddit: "Reddit",
-    ChatGPT: "ChatGPT", Claude: "Claude", Gemini: "Gemini",
-    Grok: "Grok", MetaAI: "Meta AI"
-  };
-  // ip.sh 的 status 代码 -> [样式, 显示文字]。yes = 解锁，org = Netflix
-  // 仅自制，noprem = YouTube 无 Premium，cn = 送中，idc = 机房 IP 被识别
-  // 受限，bad = 探测失败（网络问题，不代表不解锁）。
-  function unlockStatus(st, region) {
-    switch (st) {
-      case "yes": case "pass": return ["ok", "✓" + (region ? " " + region : "")];
-      case "org": return ["part", "仅自制" + (region ? " " + region : "")];
-      case "noprem": return ["part", "无Premium"];
-      case "limited": return ["part", "受限"];
-      case "pending": return ["part", "待定" + (region ? " " + region : "")];
-      case "captcha": return ["part", "验证码"];
-      case "web": return ["part", "仅网页"];
-      case "app": return ["part", "仅App"];
-      case "cn": return ["no", "送中"];
-      case "idc": return ["no", "机房受限"];
-      case "no": return ["no", "✗"];
-      case "bad": return ["unknown", "探测失败"];
-      default: return ["unknown", st || "未知"];
-    }
-  }
-  function unlockGroupHTML(title, group) {
-    if (!group || typeof group !== "object") return "";
-    var names = Object.keys(group);
-    if (!names.length) return "";
-    var chips = names.map(function (name) {
-      var s = group[name] || {};
-      var r = unlockStatus(s.status, s.region);
-      var label = UNLOCK_NAMES[name] || name;
-      var tip = label + "：" + r[1] + (s.method ? "（" + s.method + "）" : "") + (s.detail ? " " + s.detail : "");
-      return '<span class="uchip ' + r[0] + '" title="' + esc(tip) + '"><span class="u-name">' +
-        esc(label) + '</span><span class="u-st">' + esc(r[1]) + "</span></span>";
-    }).join("");
-    return '<div class="unlock-group"><div class="unlock-group-name">' + esc(title) +
-      '</div><div class="unlock-chips">' + chips + "</div></div>";
-  }
-  // IP属性（ip-quality 报告同款徽章）：原生IP/广播IP + 归属类型。
-  function ipAttrHTML(uData) {
-    if (!uData || (uData.isNative == null && !uData.ownership)) return "";
-    var chips = "";
-    if (uData.isNative != null) {
-      chips += uData.isNative
-        ? '<span class="uchip ok"><span class="u-name">原生IP</span></span>'
-        : '<span class="uchip no"><span class="u-name">广播IP</span></span>';
-    }
-    var own = {
-      dual_isp: ["ok", "双ISP家宽"],
-      isp: ["ok", "家宽ISP"],
-      single_isp_hosting: ["part", "单ISP托管"],
-      hosting: ["no", "机房/云托管"]
-    }[uData.ownership];
-    if (own) {
-      chips += '<span class="uchip ' + own[0] + '"><span class="u-name">' + own[1] + "</span></span>";
-    } else if (uData.ownership) {
-      chips += '<span class="uchip unknown"><span class="u-name">' + esc(uData.ownership) + "</span></span>";
-    }
-    if (uData.countryCode) {
-      chips += '<span class="uchip"><span class="u-name">' + esc(uData.countryCode) + "</span></span>";
-    }
-    return '<div class="unlock-group"><div class="unlock-group-name">IP属性</div>' +
-      '<div class="unlock-chips">' + chips + "</div></div>";
-  }
-  var unlockBackend = null; // null 未知 / "checking" / true 已装后端 / false 未装
-  function probeUnlockBackend() {
-    if (unlockBackend !== null) return;
-    unlockBackend = "checking";
-    fetch("/unlock/unlock.sh")
-      .then(function (r) { return r.text(); })
-      .then(function (t) { unlockBackend = t.indexOf("#!") === 0; render(); })
-      .catch(function () { unlockBackend = false; render(); });
-  }
-  function unlockCmd(node) {
-    var name = String(node.name || "").replace(/(["$`\\])/g, "\\$1");
-    if (unlockBackend === false) {
-      // 后端还没装：卡片直接给从仓库装后端+探测的一条命令，复制到面板服务器跑一次。
-      return "curl -fsSL https://raw.githubusercontent.com/chenege-ck/komari-theme-pharus/main/scripts/unlock-all.sh -o unlock-all.sh && bash unlock-all.sh \"" + name + "\"";
-    }
-    return "curl -fsSL " + location.origin + "/unlock/unlock.sh | sudo bash -s -- \"" + name + "\"";
-  }
-  // 还没探测过的节点：解锁栏直接给出安装命令，复制到那台服务器跑一次就行。
-  function unlockInstallHTML(node) {
-    var hint = unlockBackend === false
-      ? "还没装解锁后端。在面板服务器上跑这一条，装好并探测一次，解锁状态就会出现："
-      : "还没探测。在这台服务器上跑这一条，解锁状态就会出现：";
-    return '<p class="hint unlock-hint">' + hint + '</p>' +
-      '<div class="unlock-cmd"><code>' + esc(unlockCmd(node)) + '</code>' +
-      '<button type="button" class="unlock-copy" data-copy="' + esc(unlockCmd(node)) + '">复制</button></div>';
-  }
-  function bindUnlockCopy(el) {
-    el.querySelectorAll(".unlock-copy").forEach(function (btn) {
-      btn.onclick = function () {
-        var text = btn.getAttribute("data-copy") || "";
-        var old = btn.textContent;
-        function done() { btn.textContent = "已复制"; setTimeout(function () { btn.textContent = old; }, 1500); }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
-        } else { fallbackCopy(text); done(); }
-      };
-    });
-  }
-  function fallbackCopy(text) {
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand("copy"); } catch (e) { /* 复制失败就让用户手动选 */ }
-    document.body.removeChild(ta);
-  }
-  function fetchUnlock(node) {
-    if (!node || !node.name) return;
-    probeUnlockBackend();
-    var cur = unlockData[node.uuid];
-    if (cur && !cur.__none) return; // 已有数据或正在拉
-    if (cur && cur.__none && Date.now() - cur.at < 60000) return; // 没数据时每分钟重试一次，跑完命令不用刷新页面
-    if (unlockBackend === false) unlockBackend = null; // 后端可能刚装好，重新确认，卡片命令随之切换
-    unlockData[node.uuid] = { __loading: true };
-    fetch("/unlock/" + encodeURIComponent(node.name) + ".json", { headers: { Accept: "application/json" } })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (j) {
-        if (j && j.unlock) { unlockData[node.uuid] = j; render(); }
-        else { unlockData[node.uuid] = { __none: true, at: Date.now() }; }
-      })
-      .catch(function () { unlockData[node.uuid] = { __none: true, at: Date.now() }; });
   }
 
   function fmtClock(ms) {
@@ -847,41 +717,6 @@
       }
     }
 
-    // 流媒体与 AI 解锁（延迟检测下面）：有数据就显示标签；还没探测的节点
-    // 直接给出安装命令，复制到那台服务器跑一次，标签自动出现。
-    fetchUnlock(node);
-    var unlockSec = q("unlock");
-    var uData = unlockData[node.uuid];
-    unlockSec.hidden = false;
-    if (uData && uData.unlock) {
-      var uSig = JSON.stringify(uData);
-      if (uSig !== unlockSig[node.uuid]) {
-        unlockSig[node.uuid] = uSig;
-        var u = uData.unlock;
-        var html = ipAttrHTML(uData) + unlockGroupHTML("流媒体", u.global) + unlockGroupHTML("AI", u.ai);
-        if (u.regional) {
-          html += unlockGroupHTML("地区流媒体" + (u.regionalSuite ? "（" + String(u.regionalSuite).toUpperCase() + "）" : ""), u.regional);
-        }
-        q("unlockBody").innerHTML = html;
-        var refreshBtn = q("unlockRefresh");
-        refreshBtn.hidden = false;
-        refreshBtn.setAttribute("data-copy", unlockCmd(node));
-        bindUnlockCopy(unlockSec);
-        var t = uData.time ? new Date(uData.time) : null;
-        setText(q("unlockTime"), t && !isNaN(t) ? "探测于 " + t.getFullYear() + "-" +
-          String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") : "");
-      }
-    } else {
-      var nSig = "none:" + unlockCmd(node);
-      if (nSig !== unlockSig[node.uuid]) {
-        unlockSig[node.uuid] = nSig;
-        q("unlockBody").innerHTML = unlockInstallHTML(node);
-        q("unlockRefresh").hidden = true;
-        bindUnlockCopy(unlockSec);
-        setText(q("unlockTime"), "");
-      }
-    }
-
     // 当前延迟（24小时）：只在 ping 数据真的变了才重画 chips，否则卡片高度不动。
     // 点标题或任意一个 chip 展开/收起 24 小时完整时间线。
     var pingSec = q("pingSection");
@@ -899,7 +734,11 @@
     timelineEl.hidden = !pingOpen;
     var pings = pingData[node.uuid] || {};
     var series = pingSeries[node.uuid] || {};
-    var sig = (pingLoaded ? "1" : "0") + "|" + JSON.stringify(pings) + "|" + JSON.stringify(Object.keys(series).map(function (id) { return (series[id].points || []).length; }));
+    var sig = (pingLoaded ? "1" : "0") + "|" + JSON.stringify(pings) + "|" + JSON.stringify(Object.keys(series).map(function (id) {
+      var pp = series[id].points || [];
+      var last = pp[pp.length - 1];
+      return pp.length + ":" + (last ? last.t + ":" + last.v : "");
+    }));
     if (sig !== pingSig[node.uuid]) {
       pingSig[node.uuid] = sig;
       pingsEl.innerHTML = "";
@@ -923,48 +762,29 @@
             render();
           });
           task.appendChild(chip);
-          // 24 小时圆点：每个采样一个圆点，绿 = 通，红 = 超时；点一下上面那行
-          // 还是展开详细的 24 小时曲线。圆点按段聚合：24 个点，一点约一小时，
-          // 一段里有一次超时就红。v0.4.7 是均匀采样 30 个点，289 个采样里只抽
-          // 30 个，大部分超时都抽不到（电信 34 次超时只抽到 2-3 个红点，移动
-          // 7 次超时一个都抽不到），看着跟下面的全量曲线对不上；v0.4.10 改成
-          // 按段聚合后每一次超时都会在圆点里体现，v0.4.11 从 30 个点改成 24 个。
+          // 近 60 分钟实时条：每根柱 = 1 分钟的延迟，高度按延迟，
+          // 绿 = 正常，黄 = 偏高，红 = 超时；探针每 10 秒测一次，
+          // 面板按分钟存点，这里每 30 秒拉一次新数据，柱子会自己往前走。
           var s = series[id];
           var pts = (s && s.points) || [];
           if (pts.length) {
-            var dots = document.createElement("div");
-            dots.className = "ping-dots";
-            // 固定 24 个整点位置（0-23 点），四组平分 24 小时，每组 6 个点：
-            // 凌晨 0-6 点、上午 6-12 点、下午 12-18 点、晚上 18-24 点。
-            // 没数据的小时灰点，有超时红点，正常绿点，四类永远齐全。
-            var byHour = {};
-            pts.forEach(function (pt) {
-              var h = new Date(pt.t).getHours();
-              if (!byHour[h]) byHour[h] = { lost: 0, total: 0 };
-              byHour[h].total++;
-              if (pt.v == null || pt.v < 0) byHour[h].lost++;
+            var win = pts.slice(-60);
+            var maxV = 0;
+            win.forEach(function (pt) { if (pt.v != null && pt.v > maxV) maxV = pt.v; });
+            var avgV = s && s.avg ? Number(s.avg) : (maxV || 1);
+            var barsEl = document.createElement("div");
+            barsEl.className = "ping-bars";
+            win.forEach(function (pt) {
+              var bar = document.createElement("span");
+              var badPt = pt.v == null || pt.v < 0;
+              bar.className = "pbar" + (badPt ? " bad" : pt.v > avgV * 1.6 ? " warn" : "");
+              bar.style.height = badPt ? "100%" : Math.max(14, Math.round(pt.v / (maxV || 1) * 100)) + "%";
+              var d = new Date(pt.t);
+              bar.title = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") +
+                (badPt ? " · 超时" : " · " + pt.v + " ms");
+              barsEl.appendChild(bar);
             });
-            var groups = { "凌晨": [], "上午": [], "下午": [], "晚上": [] };
-            for (var hour = 0; hour < 24; hour++) {
-              var info = byHour[hour];
-              var d = document.createElement("span");
-              d.className = "pdot" + (!info ? " nodata" : info.lost > 0 ? " bad" : "");
-              d.title = hour + ":00–" + (hour + 1) + ":00" +
-                (!info ? " · 无数据" : info.lost > 0 ? " · 超时 ×" + info.lost : " · 正常");
-              var gname = hour < 6 ? "凌晨" : hour < 12 ? "上午" : hour < 18 ? "下午" : "晚上";
-              groups[gname].push(d);
-            }
-            ["凌晨", "上午", "下午", "晚上"].forEach(function (gname) {
-              var g = document.createElement("span");
-              g.className = "ping-dot-group";
-              var label = document.createElement("span");
-              label.className = "ping-dot-label";
-              label.textContent = gname;
-              g.appendChild(label);
-              groups[gname].forEach(function (d) { g.appendChild(d); });
-              dots.appendChild(g);
-            });
-            task.appendChild(dots);
+            task.appendChild(barsEl);
           }
           pingsEl.appendChild(task);
         });
@@ -1050,6 +870,11 @@
     if (timer) clearInterval(timer);
     timer = setInterval(refresh, intervalSec * 1000);
     if (pingTimer) clearInterval(pingTimer);
-    pingTimer = setInterval(function () { refreshPing(); refreshTrends(); }, 300000);
+    var pingTick = 0;
+    pingTimer = setInterval(function () {
+      pingTick++;
+      if (pingTick % 10 === 0) { refreshPing(); refreshTrends(); } // 每 5 分钟全量
+      else refreshPing(2); // 每 30 秒轻量实时刷新延迟
+    }, 30000);
   });
 })();
