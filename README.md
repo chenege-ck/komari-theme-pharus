@@ -6,7 +6,7 @@
 
 ![主题预览](preview.png)
 
-**下载：[komari-theme-pharus-v0.8.0.zip](https://github.com/chenege-ck/komari-theme-pharus/releases/download/v0.8.0/komari-theme-pharus-v0.8.0.zip)**（最新版在右侧 Releases 里）
+**下载：[komari-theme-pharus-v0.8.2.zip](https://github.com/chenege-ck/komari-theme-pharus/releases/download/v0.8.2/komari-theme-pharus-v0.8.2.zip)**（最新版在右侧 Releases 里）
 
 把 [Pharus](https://github.com/pharus-monitor/pharus) 默认主题的灯塔风格搬到 Komari。
 
@@ -53,7 +53,7 @@ Komari 没有对应的接口，做不出来也不造假数据：
 
 ## 安装
 
-1. 在本仓库 [Release](https://github.com/chenege-ck/komari-theme-pharus/releases) 里下载 `komari-theme-pharus-v0.8.0.zip`（不要下源码 zip，那个装不上）
+1. 在本仓库 [Release](https://github.com/chenege-ck/komari-theme-pharus/releases) 里下载 `komari-theme-pharus-v0.8.2.zip`（不要下源码 zip，那个装不上）
 2. Komari 后台 → 主题 → 上传 zip → 设为当前主题
 3. 主题设置里可以改刷新间隔和默认按地区分组
 
@@ -63,7 +63,7 @@ Komari 没有对应的接口，做不出来也不造假数据：
 
 ```bash
 bash scripts/package.sh
-# 生成 komari-theme-pharus-v0.8.0.zip（根目录含 komari-theme.json + dist/）
+# 生成 komari-theme-pharus-v0.8.2.zip（根目录含 komari-theme.json + dist/）
 ```
 
 本地预览：用任意静态服务器跑 `dist/`，再把请求代理到你的 Komari 面板（`/api/*`），例如：
@@ -365,7 +365,7 @@ Nginx 宿主机自动加 location；OpenResty/1Panel/宝塔/NPM
 
 - 「当前延迟」去掉「· 24小时」字样；解锁区再紧凑一点。
 
-## v0.8.0 改了什么（解锁折叠 + 实时延迟条）
+## v0.7.5 改了什么（解锁折叠 + 实时延迟条）
 
 - 流媒体与 AI 解锁默认折叠，点标题展开。
 - 延迟圆点换成近 60 分钟实时柱状条（每柱 1 分钟，高度=延迟，
@@ -377,3 +377,11 @@ Nginx 宿主机自动加 location；OpenResty/1Panel/宝塔/NPM
   说明一并移除，主题回归纯监控。延迟条保留（近 60 分钟实时柱状条）。
 - 仓库新增自动发布：推新版后 GitHub 自动打包发 Release，
   面板点「更新主题」即可拉到最新版。
+
+## v0.8.1 改了什么（上下行写法）
+
+- 上行/下行改成一行箭头写法：↑ 上传速率    ↓ 下载速率。
+
+## v0.8.2 改了什么（删圆点迷你图）
+
+- 删除上下行圆点实时迷你图，卡片更干净。
