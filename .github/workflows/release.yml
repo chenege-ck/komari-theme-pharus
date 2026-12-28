@@ -1,0 +1,25 @@
+name: 自动发布主题 Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 读版本号，没发过才打包发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('komari-theme.json'))['version'])")
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG 已发布，跳过"
+            exit 0
+          fi
+          ZIP="komari-theme-pharus-${TAG}.zip"
+          zip -r "$ZIP" komari-theme.json preview.png dist/ -x '*/.DS_Store'
+          gh release create "$TAG" "$ZIP" --title "$TAG" --latest \
+            --notes "Komari 主题 Pharus ${TAG}，下载 zip 后在面板主题管理里上传安装，或在面板里点「更新主题」。"
