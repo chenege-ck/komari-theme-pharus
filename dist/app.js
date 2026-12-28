@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.8.7 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.8.8 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -774,7 +774,7 @@
             var last = coords[coords.length - 1];
             var waveEl = document.createElement("div");
             waveEl.className = "ping-wave";
-            waveEl.title = "近 60 分钟延迟 · 最低 " + lo + " ms · 最高 " + hi + " ms";
+
             var ticks = "";
             for (var ti = 0; ti <= 4; ti++) ticks += '<span>' + Math.round(hi - (hi - lo) * ti / 4) + '</span>';
             waveEl.innerHTML = '<span class="wave-axis">' + ticks + '</span>' +
@@ -783,6 +783,24 @@
               '<path d="' + line + '" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
               badDots +
               '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.5" fill="#16a34a"/></svg>';
+            var tip = document.createElement("span");
+            tip.className = "wave-tip";
+            tip.hidden = true;
+            waveEl.appendChild(tip);
+            waveEl.addEventListener("mousemove", function (e) {
+              var rect = waveEl.getBoundingClientRect();
+              var ratio = (e.clientX - rect.left) / rect.width;
+              var idx = Math.round(ratio * (win.length - 1));
+              idx = Math.max(0, Math.min(win.length - 1, idx));
+              var pt = win[idx];
+              var d = new Date(pt.t);
+              var hh = String(d.getHours()).padStart(2, "0");
+              var mm = String(d.getMinutes()).padStart(2, "0");
+              tip.textContent = hh + ":" + mm + " · " + (pt.v == null || pt.v < 0 ? "超时" : pt.v + " ms");
+              tip.hidden = false;
+              tip.style.left = Math.max(0, Math.min(rect.width - 90, e.clientX - rect.left - 30)) + "px";
+            });
+            waveEl.addEventListener("mouseleave", function () { tip.hidden = true; });
             task.appendChild(waveEl);
           }
           pingsEl.appendChild(task);
