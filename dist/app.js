@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.8.0 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.8.2 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -224,25 +224,6 @@
     el.dataset.segSig = sig;
     var html = "";
     for (var i = 0; i < n; i++) html += '<span class="seg"' + (i < filled ? ' style="background:' + color + '"' : "") + '></span>';
-    el.innerHTML = html;
-  }
-  // 圆点实时迷你图：最近 15 个点，值越大点越大越不透明；只在签名变了才重画。
-  function renderDots(el, values, color) {
-    if (!el) return;
-    var pts = (values || []).slice(-15);
-    var sig = pts.join(",");
-    if (el.dataset.dotSig === sig) return;
-    el.dataset.dotSig = sig;
-    var max = 0;
-    pts.forEach(function (v) { if (v > max) max = v; });
-    var html = "";
-    pts.forEach(function (v) {
-      var f = max > 0 ? v / max : 0;
-      var s = (4 + 6 * f).toFixed(1);
-      var o = (0.35 + 0.65 * f).toFixed(2);
-      html += '<span class="dot" style="width:' + s + 'px;height:' + s + 'px;background:' + color + ';opacity:' + o + '"></span>';
-    });
-    html += '<span class="dot-live">实时</span>';
     el.innerHTML = html;
   }
   // 到下个重置日还有几天（重置日是每月几号）。
@@ -611,11 +592,6 @@
       setText(q("netOut"), "—"); setText(q("netIn"), "—");
       setText(q("load"), "—"); setText(q("uptime"), "—");
     }
-    // 上下行圆点实时迷你图：最近 15 个点，值越大点越大（上行绿点、下行黄点）。
-    var arr = recent[node.uuid] || [];
-    renderDots(q("txDots"), arr.map(function (e) { return e.network ? e.network.up : 0; }), "#22c55e");
-    renderDots(q("rxDots"), arr.map(function (e) { return e.network ? e.network.down : 0; }), "#f59e0b");
-
     // 性能趋势：默认隐藏，点服务器名字或 CPU 大圆圈展开/收起。
     // 收起时不拉数据也不画图，展开了才渲染。
     var trendEl = q("trend");
