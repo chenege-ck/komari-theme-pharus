@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.9.4 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.9.5 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -776,14 +776,19 @@
             var whi = wv.length ? Math.max.apply(null, wv) : 1;
             var wp = Math.max(2, (whi - wlo) * 0.15);
             whi += wp; wlo = Math.max(0, wlo - wp);
-            var d = "", pen = false;
+            var d = "", pen = false, dots = "", lastY = H / 2;
             w.win.forEach(function (pt, i) {
-              if (pt.v == null || pt.v < 0) { pen = false; return; }
+              if (pt.v == null || pt.v < 0) {
+                pen = false;
+                dots += '<circle cx="' + X(i + off).toFixed(1) + '" cy="' + lastY.toFixed(1) + '" r="3" fill="#dc2626"/>';
+                return;
+              }
               var y = H - PAD - (pt.v - wlo) / (whi - wlo) * (H - PAD * 2);
+              lastY = y;
               d += (pen ? "L" : "M") + X(i + off).toFixed(1) + "," + y.toFixed(1) + " ";
               pen = true;
             });
-            return '<path d="' + d + '" fill="none" stroke="' + COLORS[idx % COLORS.length] + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>';
+            return '<path d="' + d + '" fill="none" stroke="' + COLORS[idx % COLORS.length] + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' + dots;
           }).join("");
           var fmtT = function (t) {
             var d = new Date(t);
