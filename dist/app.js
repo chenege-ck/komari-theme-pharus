@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.9.5 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.9.6 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -745,7 +745,9 @@
         // 尺度按全部任务当日最高/最低，悬停/触摸显示当时各任务延迟。
         var wins = ids.map(function (id) {
           var s = series[id];
-          return { id: id, s: s, win: ((s && s.points) || []).slice(-60) };
+          var cutoff = Date.now() - 60 * 60 * 1000;
+          var winPts = ((s && s.points) || []).filter(function (pt) { return pt.t >= cutoff; });
+          return { id: id, s: s, win: winPts.length ? winPts : ((s && s.points) || []).slice(-60) };
         }).filter(function (w) { return w.win.length; });
         if (wins.length) {
           var lo = Infinity, hi = -Infinity;
