@@ -250,3 +250,7 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 .wave-tip { position: absolute; top: -22px; background: #1e293b; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; z-index: 5; }
 .wave-axis { display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: #94a3b8; text-align: right; min-width: 26px; padding: 1px 0; }
 .ping-wave svg { display: block; flex: 1; min-width: 0; height: 60px; }
+
+.wave-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wave-main svg { width: 100%; height: 60px; display: block; }
+.wave-x { display: flex; justify-content: space-between; font-size: 10px; color: #94a3b8; margin-top: 2px; }

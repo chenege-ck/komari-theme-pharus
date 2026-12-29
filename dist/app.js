@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.8.9 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.9.0 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -758,16 +758,20 @@
             var coords = win.map(function (pt, i) {
               return { x: X(i), y: (pt.v == null || pt.v < 0) ? PAD : Y(pt.v), bad: pt.v == null || pt.v < 0, pt: pt };
             });
-            var line = "";
-            coords.forEach(function (c, i) {
-              if (i === 0) { line = "M" + c.x.toFixed(1) + "," + c.y.toFixed(1); return; }
-              var p = coords[i - 1];
-              var mx = ((p.x + c.x) / 2).toFixed(1);
-              line += " C" + mx + "," + p.y.toFixed(1) + " " + mx + "," + c.y.toFixed(1) +
-                      " " + c.x.toFixed(1) + "," + c.y.toFixed(1);
-            });
-            var area = line + " L" + coords[coords.length - 1].x.toFixed(1) + "," + H +
-                       " L" + coords[0].x.toFixed(1) + "," + H + " Z";
+            var line = coords.map(function (c, i) {
+              return (i === 0 ? "M" : "L") + c.x.toFixed(1) + "," + c.y.toFixed(1);
+            }).join(" ");
+            var grid = "";
+            for (var gi = 0; gi <= 4; gi++) {
+              var gy = (PAD + gi * (H - PAD * 2) / 4).toFixed(1);
+              grid += '<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '" stroke="rgba(100,116,139,0.18)" stroke-width="1" stroke-dasharray="3 3"/>';
+            }
+            var fmtT = function (t) {
+              var d = new Date(t);
+              return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+            };
+            var xLabels = '<span>' + fmtT(win[0].t) + '</span><span>' +
+              fmtT(win[Math.floor(win.length / 2)].t) + '</span><span>' + fmtT(win[win.length - 1].t) + '</span>';
             var badDots = coords.filter(function (c) { return c.bad; }).map(function (c) {
               return '<circle cx="' + c.x.toFixed(1) + '" cy="' + PAD + '" r="2.5" fill="#ef4444"/>';
             }).join("");
@@ -778,11 +782,12 @@
             var ticks = "";
             for (var ti = 0; ti <= 4; ti++) ticks += '<span>' + Math.round(hi - (hi - lo) * ti / 4) + '</span>';
             waveEl.innerHTML = '<span class="wave-axis">' + ticks + '</span>' +
-              '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-              '<path d="' + area + '" fill="rgba(34,197,94,0.18)"/>' +
-              '<path d="' + line + '" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+              '<span class="wave-main"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+              grid +
+              '<path d="' + line + '" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' +
               badDots +
-              '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.5" fill="#16a34a"/></svg>';
+              '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.5" fill="#2563eb"/></svg>' +
+              '<span class="wave-x">' + xLabels + '</span></span>';
             var tip = document.createElement("span");
             tip.className = "wave-tip";
             tip.hidden = true;
