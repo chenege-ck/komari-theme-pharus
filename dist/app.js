@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.9.1 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.9.2 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -733,7 +733,7 @@
           chip.className = "chip chip-btn" + (bad ? " bad" : warn ? " warn" : "");
           chip.innerHTML = '<span class="chip-name"><span class="chip-dot" style="background:' + COLORS[idx % COLORS.length] + '"></span>' + esc(p.name) + '</span>' +
             '<span class="chip-lat">' + (p.latency == null ? "超时" : p.latency.toFixed(1) + " ms") + '</span>' +
-            '<span class="chip-loss">' + p.loss.toFixed(1) + "% 丢包" + '</span>';
+            '<span class="chip-loss' + (p.loss > 0 ? " has-loss" : "") + '">' + p.loss.toFixed(1) + "% 丢包" + '</span>';
           chip.addEventListener("click", function () {
             pingExpanded[node.uuid] = !pingExpanded[node.uuid];
             render();
@@ -753,11 +753,11 @@
             w.win.forEach(function (pt) {
               if (pt.v != null && pt.v >= 0) { lo = Math.min(lo, pt.v); hi = Math.max(hi, pt.v); }
             });
-            if (w.s && w.s.max != null) hi = Math.max(hi, Number(w.s.max));
-            if (w.s && w.s.min != null) lo = Math.min(lo, Number(w.s.min));
+            // 尺度只按近 60 分钟本身，段子小，稳定线路的波动也看得出来。
           });
           if (!isFinite(lo)) { lo = 0; hi = 1; }
-          if (hi - lo < 10) { hi += 5; lo = Math.max(0, lo - 5); }
+          var padV = Math.max(2, (hi - lo) * 0.15);
+          hi += padV; lo = Math.max(0, lo - padV);
           var W = 300, H = 70, PAD = 4;
           var n = Math.max.apply(null, wins.map(function (w) { return w.win.length; }));
           var X = function (i) { return n < 2 ? W / 2 : PAD + i * (W - PAD * 2) / (n - 1); };

@@ -257,3 +257,6 @@ html[data-theme="dark"] .region-pill { border-color: #075985; color: #38bdf8; ba
 
 .chip-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .wave-main svg { height: 70px; }
+
+.chip-loss { font-size: 13px; font-weight: 700; }
+.chip-loss.has-loss { background: #dc2626; color: #fff; padding: 2px 9px; border-radius: 999px; font-size: 14px; }
