@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.9.0 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.9.1 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -721,7 +721,8 @@
       var ids = Object.keys(pings);
       if (ids.length) {
         hint.hidden = true;
-        ids.forEach(function (id) {
+        var COLORS = ["#2563eb", "#16a34a", "#f59e0b", "#9333ea", "#dc2626", "#0891b2"];
+        ids.forEach(function (id, idx) {
           var p = pings[id];
           var task = document.createElement("div");
           task.className = "ping-task";
@@ -730,7 +731,7 @@
           var bad = p.latency == null || p.loss > 5;
           var warn = !bad && (p.latency > 100 || p.loss > 0);
           chip.className = "chip chip-btn" + (bad ? " bad" : warn ? " warn" : "");
-          chip.innerHTML = '<span class="chip-name">' + esc(p.name) + '</span>' +
+          chip.innerHTML = '<span class="chip-name"><span class="chip-dot" style="background:' + COLORS[idx % COLORS.length] + '"></span>' + esc(p.name) + '</span>' +
             '<span class="chip-lat">' + (p.latency == null ? "超时" : p.latency.toFixed(1) + " ms") + '</span>' +
             '<span class="chip-loss">' + p.loss.toFixed(1) + "% 丢包" + '</span>';
           chip.addEventListener("click", function () {
@@ -738,82 +739,83 @@
             render();
           });
           task.appendChild(chip);
-          // 近 60 分钟延迟波浪：每分钟一个点，连成平滑波浪线，
-          // 绿 = 正常，红点 = 超时；每 30 秒拉一次新数据，波浪自己往前走。
-          var s = series[id];
-          var pts = (s && s.points) || [];
-          if (pts.length) {
-            var win = pts.slice(-60);
-            var vals = win.filter(function (pt) { return pt.v != null && pt.v >= 0; })
-                          .map(function (pt) { return pt.v; });
-            var lo = vals.length ? Math.min.apply(null, vals) : 0;
-            var hi = vals.length ? Math.max.apply(null, vals) : 1;
-            // 按当日（24 小时）最高/最低定总高，波浪有个对比尺度。
-            if (s.max != null && Number(s.max) > hi) hi = Number(s.max);
-            if (s.min != null && Number(s.min) < lo) lo = Number(s.min);
-            if (hi - lo < 10) { hi += 5; lo = Math.max(0, lo - 5); }
-            var W = 300, H = 60, PAD = 4;
-            var X = function (i) { return win.length < 2 ? W / 2 : PAD + i * (W - PAD * 2) / (win.length - 1); };
-            var Y = function (v) { return H - PAD - (v - lo) / (hi - lo) * (H - PAD * 2); };
-            var coords = win.map(function (pt, i) {
-              return { x: X(i), y: (pt.v == null || pt.v < 0) ? PAD : Y(pt.v), bad: pt.v == null || pt.v < 0, pt: pt };
-            });
-            var line = coords.map(function (c, i) {
-              return (i === 0 ? "M" : "L") + c.x.toFixed(1) + "," + c.y.toFixed(1);
-            }).join(" ");
-            var grid = "";
-            for (var gi = 0; gi <= 4; gi++) {
-              var gy = (PAD + gi * (H - PAD * 2) / 4).toFixed(1);
-              grid += '<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '" stroke="rgba(100,116,139,0.18)" stroke-width="1" stroke-dasharray="3 3"/>';
-            }
-            var fmtT = function (t) {
-              var d = new Date(t);
-              return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-            };
-            var xLabels = '<span>' + fmtT(win[0].t) + '</span><span>' +
-              fmtT(win[Math.floor(win.length / 2)].t) + '</span><span>' + fmtT(win[win.length - 1].t) + '</span>';
-            var badDots = coords.filter(function (c) { return c.bad; }).map(function (c) {
-              return '<circle cx="' + c.x.toFixed(1) + '" cy="' + PAD + '" r="2.5" fill="#ef4444"/>';
-            }).join("");
-            var last = coords[coords.length - 1];
-            var waveEl = document.createElement("div");
-            waveEl.className = "ping-wave";
-
-            var ticks = "";
-            for (var ti = 0; ti <= 4; ti++) ticks += '<span>' + Math.round(hi - (hi - lo) * ti / 4) + '</span>';
-            waveEl.innerHTML = '<span class="wave-axis">' + ticks + '</span>' +
-              '<span class="wave-main"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-              grid +
-              '<path d="' + line + '" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>' +
-              badDots +
-              '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.5" fill="#2563eb"/></svg>' +
-              '<span class="wave-x">' + xLabels + '</span></span>';
-            var tip = document.createElement("span");
-            tip.className = "wave-tip";
-            tip.hidden = true;
-            waveEl.appendChild(tip);
-            var showTip = function (clientX) {
-              var rect = waveEl.getBoundingClientRect();
-              var ratio = (clientX - rect.left) / rect.width;
-              var idx = Math.round(ratio * (win.length - 1));
-              idx = Math.max(0, Math.min(win.length - 1, idx));
-              var pt = win[idx];
-              var d = new Date(pt.t);
-              var hh = String(d.getHours()).padStart(2, "0");
-              var mm = String(d.getMinutes()).padStart(2, "0");
-              tip.textContent = hh + ":" + mm + " · " + (pt.v == null || pt.v < 0 ? "超时" : pt.v + " ms");
-              tip.hidden = false;
-              tip.style.left = Math.max(0, Math.min(rect.width - 90, clientX - rect.left - 30)) + "px";
-            };
-            waveEl.addEventListener("mousemove", function (e) { showTip(e.clientX); });
-            waveEl.addEventListener("mouseleave", function () { tip.hidden = true; });
-            waveEl.addEventListener("touchstart", function (e) { showTip(e.touches[0].clientX); }, { passive: true });
-            waveEl.addEventListener("touchmove", function (e) { e.preventDefault(); showTip(e.touches[0].clientX); }, { passive: false });
-            waveEl.addEventListener("touchend", function () { tip.hidden = true; });
-            task.appendChild(waveEl);
-          }
           pingsEl.appendChild(task);
         });
+        // 所有监测合一张图：每个任务一条折线，无填充阴影，
+        // 尺度按全部任务当日最高/最低，悬停/触摸显示当时各任务延迟。
+        var wins = ids.map(function (id) {
+          var s = series[id];
+          return { id: id, s: s, win: ((s && s.points) || []).slice(-60) };
+        }).filter(function (w) { return w.win.length; });
+        if (wins.length) {
+          var lo = Infinity, hi = -Infinity;
+          wins.forEach(function (w) {
+            w.win.forEach(function (pt) {
+              if (pt.v != null && pt.v >= 0) { lo = Math.min(lo, pt.v); hi = Math.max(hi, pt.v); }
+            });
+            if (w.s && w.s.max != null) hi = Math.max(hi, Number(w.s.max));
+            if (w.s && w.s.min != null) lo = Math.min(lo, Number(w.s.min));
+          });
+          if (!isFinite(lo)) { lo = 0; hi = 1; }
+          if (hi - lo < 10) { hi += 5; lo = Math.max(0, lo - 5); }
+          var W = 300, H = 70, PAD = 4;
+          var n = Math.max.apply(null, wins.map(function (w) { return w.win.length; }));
+          var X = function (i) { return n < 2 ? W / 2 : PAD + i * (W - PAD * 2) / (n - 1); };
+          var Y = function (v) { return H - PAD - (v - lo) / (hi - lo) * (H - PAD * 2); };
+          var grid = "";
+          for (var gi = 0; gi <= 4; gi++) {
+            var gy = (PAD + gi * (H - PAD * 2) / 4).toFixed(1);
+            grid += '<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '" stroke="rgba(100,116,139,0.18)" stroke-width="1" stroke-dasharray="3 3"/>';
+          }
+          var paths = wins.map(function (w) {
+            var idx = ids.indexOf(w.id);
+            var off = n - w.win.length;
+            var d = w.win.map(function (pt, i) {
+              var y = (pt.v == null || pt.v < 0) ? PAD : Y(pt.v);
+              return (i === 0 ? "M" : "L") + X(i + off).toFixed(1) + "," + y.toFixed(1);
+            }).join(" ");
+            return '<path d="' + d + '" fill="none" stroke="' + COLORS[idx % COLORS.length] + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>';
+          }).join("");
+          var fmtT = function (t) {
+            var d = new Date(t);
+            return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+          };
+          var baseWin = wins[0].win;
+          var xLabels = '<span>' + fmtT(baseWin[0].t) + '</span><span>' +
+            fmtT(baseWin[Math.floor(baseWin.length / 2)].t) + '</span><span>' + fmtT(baseWin[baseWin.length - 1].t) + '</span>';
+          var ticks = "";
+          for (var ti = 0; ti <= 4; ti++) ticks += '<span>' + Math.round(hi - (hi - lo) * ti / 4) + '</span>';
+          var waveEl = document.createElement("div");
+          waveEl.className = "ping-wave";
+          waveEl.innerHTML = '<span class="wave-axis">' + ticks + '</span>' +
+            '<span class="wave-main"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+            grid + paths + '</svg>' +
+            '<span class="wave-x">' + xLabels + '</span></span>';
+          var tip = document.createElement("span");
+          tip.className = "wave-tip";
+          tip.hidden = true;
+          waveEl.appendChild(tip);
+          var showTip = function (clientX) {
+            var rect = waveEl.getBoundingClientRect();
+            var ratio = (clientX - rect.left) / rect.width;
+            var idx = Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+            var lines = wins.map(function (w) {
+              var pt = w.win[idx - (n - w.win.length)];
+              if (!pt) return null;
+              return { t: pt.t, text: pings[w.id].name + " " + (pt.v == null || pt.v < 0 ? "超时" : pt.v + " ms") };
+            }).filter(Boolean);
+            if (!lines.length) return;
+            tip.innerHTML = fmtT(lines[0].t) + "<br>" + lines.map(function (l) { return esc(l.text); }).join("<br>");
+            tip.hidden = false;
+            tip.style.left = Math.max(0, Math.min(rect.width - 110, clientX - rect.left - 30)) + "px";
+          };
+          waveEl.addEventListener("mousemove", function (e) { showTip(e.clientX); });
+          waveEl.addEventListener("mouseleave", function () { tip.hidden = true; });
+          waveEl.addEventListener("touchstart", function (e) { showTip(e.touches[0].clientX); }, { passive: true });
+          waveEl.addEventListener("touchmove", function (e) { e.preventDefault(); showTip(e.touches[0].clientX); }, { passive: false });
+          waveEl.addEventListener("touchend", function () { tip.hidden = true; });
+          pingsEl.appendChild(waveEl);
+        }
       } else if (!pingLoaded) {
         // 延迟数据还没拉到过：别写“没有参与任务”，那是错的，先显示加载中。
         hint.hidden = false;
