@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.9.9 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.10.0 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -323,6 +323,29 @@
     if (pingRetryTimer) return;
     pingRetryTimer = setTimeout(function () { pingRetryTimer = null; refreshPing(); }, 10000);
   }
+
+  // 1 分钟细点缓存：面板 hours<=6 给 1 分钟点，hours=24 只给 5 分钟聚合。
+  // 把每次拉到的细点存浏览器本地，拼满 24 小时波浪；丢包率仍用面板 24 小时统计。
+  function loadPingCache() {
+    try { return JSON.parse(localStorage.getItem("pharus-ping-cache") || "{}"); } catch (e) { return {}; }
+  }
+  function savePingCache(c) {
+    try { localStorage.setItem("pharus-ping-cache", JSON.stringify(c)); } catch (e) {}
+  }
+  function mergeFinePoints(uuid, taskId, points) {
+    var cache = loadPingCache();
+    var key = uuid + "|" + taskId;
+    var map = {};
+    (cache[key] || []).forEach(function (pt) { map[pt.t] = pt.v; });
+    points.forEach(function (pt) { map[pt.t] = pt.v; });
+    var cutoff = Date.now() - 24 * 3600 * 1000;
+    var merged = Object.keys(map).map(function (t) { return { t: +t, v: map[t] }; })
+      .filter(function (pt) { return pt.t >= cutoff; })
+      .sort(function (a, b) { return a.t - b.t; });
+    cache[key] = merged;
+    savePingCache(cache);
+    return merged;
+  }
   // hours=24 全量（丢包/平均/时间线）；hours=2 轻量实时刷新，只更新最新延迟和柱子尾部。
   function refreshPing(hours) {
     var light = hours && hours < 24;
@@ -361,12 +384,13 @@
             };
           });
           if (light && pingSeries[n.uuid]) {
-            var cutoff = Date.now() - 2 * 3600 * 1000;
             Object.keys(series).forEach(function (id) {
+              var fine = mergeFinePoints(n.uuid, id, series[id].points);
               var oldS = pingSeries[n.uuid][id];
-              if (!oldS) { pingSeries[n.uuid][id] = series[id]; return; }
-              var kept = oldS.points.filter(function (pt) { return pt.t < cutoff; });
-              oldS.points = kept.concat(series[id].points);
+              if (!oldS) { series[id].points = fine; pingSeries[n.uuid][id] = series[id]; return; }
+              var fineStart = fine.length ? fine[0].t : Infinity;
+              var kept = oldS.points.filter(function (pt) { return pt.t < fineStart; });
+              oldS.points = kept.concat(fine);
               if (pingData[n.uuid] && pingData[n.uuid][id] && out[id]) {
                 pingData[n.uuid][id].latency = out[id].latency;
               }
@@ -909,15 +933,15 @@
   }).catch(function () {}).then(function () {
     // 先拉节点列表，拿到之后再拉延迟：refreshPing 依赖 nodes，
     // 在 nodes 还是空数组时调用会什么都拉不到。
-    refresh().then(function () { refreshPing().then(function(){ refreshPing(2); }); });
+    refresh().then(function () { refreshPing().then(function(){ refreshPing(6); }); });
     if (timer) clearInterval(timer);
     timer = setInterval(refresh, intervalSec * 1000);
     if (pingTimer) clearInterval(pingTimer);
     var pingTick = 0;
     pingTimer = setInterval(function () {
       pingTick++;
-      if (pingTick % 10 === 0) { refreshPing().then(function(){ refreshPing(2); }); refreshTrends(); } // 每 5 分钟全量
-      else refreshPing(2); // 每 30 秒轻量实时刷新延迟
+      if (pingTick % 10 === 0) { refreshPing().then(function(){ refreshPing(6); }); refreshTrends(); } // 每 5 分钟全量
+      else refreshPing(6); // 每 30 秒轻量实时刷新延迟
     }, 30000);
   });
 })();
