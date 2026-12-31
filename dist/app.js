@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.9.8 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.9.9 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -326,7 +326,7 @@
   // hours=24 全量（丢包/平均/时间线）；hours=2 轻量实时刷新，只更新最新延迟和柱子尾部。
   function refreshPing(hours) {
     var light = hours && hours < 24;
-    getJSON("/api/task/ping").then(function (tasks) {
+    return getJSON("/api/task/ping").then(function (tasks) {
       pingTasks = Array.isArray(tasks) ? tasks : [];
       return Promise.all(nodes.map(function (n) {
         return getJSON("/api/records/ping?uuid=" + encodeURIComponent(n.uuid) + "&hours=" + (hours || 24)).then(function (d) {
@@ -361,7 +361,12 @@
             };
           });
           if (light && pingSeries[n.uuid]) {
+            var cutoff = Date.now() - 2 * 3600 * 1000;
             Object.keys(series).forEach(function (id) {
+              var oldS = pingSeries[n.uuid][id];
+              if (!oldS) { pingSeries[n.uuid][id] = series[id]; return; }
+              var kept = oldS.points.filter(function (pt) { return pt.t < cutoff; });
+              oldS.points = kept.concat(series[id].points);
               if (pingData[n.uuid] && pingData[n.uuid][id] && out[id]) {
                 pingData[n.uuid][id].latency = out[id].latency;
               }
@@ -904,14 +909,14 @@
   }).catch(function () {}).then(function () {
     // 先拉节点列表，拿到之后再拉延迟：refreshPing 依赖 nodes，
     // 在 nodes 还是空数组时调用会什么都拉不到。
-    refresh().then(function () { refreshPing(); });
+    refresh().then(function () { refreshPing().then(function(){ refreshPing(2); }); });
     if (timer) clearInterval(timer);
     timer = setInterval(refresh, intervalSec * 1000);
     if (pingTimer) clearInterval(pingTimer);
     var pingTick = 0;
     pingTimer = setInterval(function () {
       pingTick++;
-      if (pingTick % 10 === 0) { refreshPing(); refreshTrends(); } // 每 5 分钟全量
+      if (pingTick % 10 === 0) { refreshPing().then(function(){ refreshPing(2); }); refreshTrends(); } // 每 5 分钟全量
       else refreshPing(2); // 每 30 秒轻量实时刷新延迟
     }, 30000);
   });
