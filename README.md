@@ -6,7 +6,7 @@
 
 ![主题预览](preview.png)
 
-**下载：[komari-theme-pharus-v0.8.2.zip](https://github.com/chenege-ck/komari-theme-pharus/releases/download/v0.10.0/komari-theme-pharus-v0.10.0.zip)**（最新版在右侧 Releases 里）
+**下载：[komari-theme-pharus-v0.8.2.zip](https://github.com/chenege-ck/komari-theme-pharus/releases/download/v0.10.1/komari-theme-pharus-v0.10.1.zip)**（最新版在右侧 Releases 里）
 
 把 [Pharus](https://github.com/pharus-monitor/pharus) 默认主题的灯塔风格搬到 Komari。
 
@@ -53,7 +53,7 @@ Komari 没有对应的接口，做不出来也不造假数据：
 
 ## 安装
 
-1. 在本仓库 [Release](https://github.com/chenege-ck/komari-theme-pharus/releases) 里下载 `komari-theme-pharus-v0.10.0.zip`（不要下源码 zip，那个装不上）
+1. 在本仓库 [Release](https://github.com/chenege-ck/komari-theme-pharus/releases) 里下载 `komari-theme-pharus-v0.10.1.zip`（不要下源码 zip，那个装不上）
 2. Komari 后台 → 主题 → 上传 zip → 设为当前主题
 3. 主题设置里可以改刷新间隔和默认按地区分组
 
@@ -63,7 +63,7 @@ Komari 没有对应的接口，做不出来也不造假数据：
 
 ```bash
 bash scripts/package.sh
-# 生成 komari-theme-pharus-v0.10.0.zip（根目录含 komari-theme.json + dist/）
+# 生成 komari-theme-pharus-v0.10.1.zip（根目录含 komari-theme.json + dist/）
 ```
 
 本地预览：用任意静态服务器跑 `dist/`，再把请求代理到你的 Komari 面板（`/api/*`），例如：
@@ -458,3 +458,7 @@ Nginx 宿主机自动加 location；OpenResty/1Panel/宝塔/NPM
 ## v0.10.0 改了什么（24 小时 1 分钟波浪）
 
 - 1 分钟细点存浏览器本地缓存逐步拼满 24 小时，波浪全程细波动；丢包率按面板 24 小时统计。
+
+## v0.10.1 改了什么（展开图显示全部保存数据）
+
+- 点开的完整时间线拉最近 10 天全部保存数据，平均/最低/最高/丢包按这段算；卡片波浪和丢包徽章仍是 24 小时。

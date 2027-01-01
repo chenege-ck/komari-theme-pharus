@@ -1,4 +1,4 @@
-/* Pharus style for Komari v0.10.0 — light + Chinese, no stats bar,
+/* Pharus style for Komari v0.10.1 — light + Chinese, no stats bar,
    no header brand, no card left stripe (both removed at the user's request:
    the lighthouse + "tz / 灯塔 · 轻量服务器监控" header and the amber
    left edge on online cards were ugly). CPU: usage is already a percent,
@@ -86,6 +86,7 @@
   var pingData = {};      // uuid -> { taskId: { name, latency, loss, avg, min, max } }
   var pingSeries = {};    // uuid -> { taskId: { name, points: [{t, v}], avg, min, max, loss } }
   var pingExpanded = {};  // uuid -> timeline open?
+  var pingLong = {};      // uuid -> { taskId: series } 展开图用，拉全部保存数据（10天）
   var pingLoaded = false; // true once the first ping fetch has completed
   var pingRetryTimer = null;
   var grouped = false;
@@ -398,6 +399,25 @@
           } else {
             pingData[n.uuid] = out;
             pingSeries[n.uuid] = series;
+            getJSON("/api/records/ping?uuid=" + encodeURIComponent(n.uuid) + "&hours=240").then(function (d2) {
+              var recs2 = (d2 && d2.records) || [];
+              var stats2 = {};
+              (d2 && d2.tasks || []).forEach(function (t) { stats2[t.id] = t; });
+              var longSeries = {};
+              recs2.forEach(function (r) {
+                var s2 = longSeries[r.task_id] || (longSeries[r.task_id] = { name: "", points: [] });
+                s2.points.push({ t: new Date(r.time).getTime(), v: r.value });
+              });
+              Object.keys(longSeries).forEach(function (id) {
+                var st = stats2[id] || {};
+                longSeries[id].name = (series[id] && series[id].name) || "";
+                longSeries[id].points.sort(function (a, b) { return a.t - b.t; });
+                longSeries[id].avg = st.avg; longSeries[id].min = st.min;
+                longSeries[id].max = st.max; longSeries[id].loss = st.loss;
+              });
+              pingLong[n.uuid] = longSeries;
+              render();
+            }).catch(function () {});
           }
         }).catch(function () { schedulePingRetry(); /* retry in 10s, don't wait 5 min */ });
       }));
@@ -419,7 +439,7 @@
   // Big display: 120px tall so the line and the loss dots are easy to read on a phone.
   function pingChartSVG(s) {
     var W = 300, H = 120, PAD = 4;
-    var now = Date.now(), start = now - 24 * 3600 * 1000;
+    var now = Date.now(), start = s.points.length ? s.points[0].t : now - 24 * 3600 * 1000;
     var maxV = 100;
     s.points.forEach(function (p) { if (p.v != null && p.v > 0) maxV = Math.max(maxV, p.v); });
     maxV = Math.ceil(maxV * 1.1 / 50) * 50;
@@ -434,12 +454,13 @@
     });
     var dots = s.points.filter(function (p) { return p.v == null || p.v < 0; })
       .map(function (p) { return '<circle cx="' + x(p.t).toFixed(1) + '" cy="' + (PAD + 4) + '" r="3.5" fill="#dc2626"/>'; }).join("");
-    var labels = [0, 6, 12, 18, 24].map(function (h) {
-      var t = start + h * 3600 * 1000;
+    var labels = [0, 0.25, 0.5, 0.75, 1].map(function (f) {
+      var h = f * 24;
+      var t = start + f * (now - start);
       // 第一个标签带上日期（“12-06 12:14”），不然 24 小时跨度里看不出是哪天；
       // 它比别的标签长，所以 6 小时那个往右挪一点，免得撞上。
       var lx = h === 0 ? PAD : h === 6 ? x(t) - 8 : h === 24 ? W - PAD - 20 : x(t) - 14;
-      var txt = h === 0 ? fmtDayClock(t) : h === 24 ? "现在" : fmtClock(t);
+      var txt = h === 0 ? fmtDayClock(t) : h === 24 ? "现在" : fmtDayClock(t);
       return '<text x="' + lx.toFixed(0) + '" y="' + (H - 3) + '" font-size="10" fill="currentColor" opacity="0.55">' + txt + '</text>';
     }).join("");
     return '<svg class="ping-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(s.name) + ' 24小时延迟走势">' +
@@ -866,7 +887,7 @@
       // 完整时间线：每个任务一张图，平均 / 最低 / 最高 / 丢包都是 24 小时内的。
       timelineEl.innerHTML = "";
       ids.forEach(function (id) {
-        var s = series[id];
+        var s = (pingLong[node.uuid] && pingLong[node.uuid][id]) || series[id];
         if (!s || !s.points.length) return;
         var wrap = document.createElement("div");
         wrap.className = "ping-chart";
